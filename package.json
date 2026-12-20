@@ -1,0 +1,20 @@
+{
+  "name": "caitsith",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build && node standalone.mjs && node universal.mjs && node pwa.mjs",
+    "preview": "vite preview",
+    "standalone": "npm run build",
+    "package": "npm run build && cd dist && zip -FSqr ../Caitsith.zip ."
+  },
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.21.0",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "playwright": "1.66.1",
+    "vite": "7.3.6"
+  }
+}

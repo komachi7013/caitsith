@@ -1,0 +1,32 @@
+# Node and packaging
+node_modules/
+dist/
+*.log
+/Caitsith.html
+/Caitsith.zip
+/Caitsith-PWA.zip
+
+# Local configuration and caches
+.DS_Store
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.py[cod]
+*.blend[0-9]*
+
+# Intermediate files from export-fur.mjs and poses.mjs
+/.groom.bin
+/poses.json
+
+# Local playtest captures and old model snapshots
+/previews/*.jpg
+/Caitsith-motion.mp4
+/apartment/Apartment.mp4
+/cast/Neighbors.mp4
+/strays/AlleyCats.mp4
+/street/Tsukimi.mp4
+/cast/alley/before/
+/cast/resident/before/*
+!/cast/resident/before/Neighbors.blend

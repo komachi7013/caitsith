@@ -1,0 +1,61 @@
+// Sample the playable rig at 30 fps, including the real Rapier jump trajectory.
+import { chromium } from "playwright";
+import { writeFileSync } from "node:fs";
+const browser = await chromium.launch({
+  channel: "chrome",
+  args: ["--enable-unsafe-swiftshader"],
+});
+try {
+  const page = await browser.newPage();
+  await page.goto(process.env.GAME_URL || "http://127.0.0.1:5174");
+  const samples = await page.evaluate(async () => {
+    const { createHero } = await import("/hero.js");
+    const { setup } = await import("/physics.js");
+    const { V } = await import("/world.js");
+    const cat = await createHero(),
+      sim = await setup();
+    const bones = [];
+    cat.root.traverse((n) => {
+      if (n.isBone) bones.push(n);
+    });
+    const clips = [],
+      dt = 1 / 90;
+    for (let i = 0; i < 540; i++) {
+      const d = i < 63 || i > 493 ? 0 : 1;
+      const speed = i < 183 ? 1 : i < 261 ? 2.35 : i < 344 ? 4.25 : 2;
+      // The animation is in-place; use an unobstructed strip of pavement.
+      sim.p.z = 5;
+      sim.move(new V(0, 0, -d), speed, i === 378, dt);
+      cat.animate(
+        i * dt,
+        sim.motion.speed,
+        false,
+        0,
+        false,
+        false,
+        false,
+        { ...sim.motion, sneak: i < 183 && d === 1 },
+        dt,
+      );
+      cat.root.updateMatrixWorld(true);
+      if (i % 3 === 0)
+        clips.push({
+          height: sim.p.y - 0.006,
+          matrices: bones.map((b) =>
+            b.matrixWorld.toArray().map((x) => +x.toFixed(7)),
+          ),
+        });
+    }
+    return { names: bones.map((b) => b.name), clips };
+  });
+  if (
+    samples.clips.some((frame) =>
+      frame.matrices.flat().some((x) => !Number.isFinite(x)),
+    )
+  )
+    throw new Error("Invalid pose");
+  writeFileSync("poses.json", JSON.stringify(samples));
+  console.log(samples.names.length, samples.clips.length);
+} finally {
+  await browser.close();
+}

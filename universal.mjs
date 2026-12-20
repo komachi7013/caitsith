@@ -1,0 +1,83 @@
+// One shared page and runtime. Local files cannot fetch GLBs or ES modules
+// in Chrome, so only file: loads the additional data via a classic script.
+import { readFileSync, writeFileSync, readdirSync } from "node:fs";
+import { createHash } from "node:crypto";
+const read = (name) => readFileSync("dist/" + name, "utf8");
+let html = read("index.html");
+const js = html.match(
+  /<script type="module" crossorigin src="\/(assets\/[^"]+)"><\/script>/,
+);
+const css = html.match(
+  /<link rel="stylesheet" crossorigin href="\/(assets\/[^"]+)"/,
+);
+if (!js || !css) throw Error("Vite entry not found");
+const binary = {};
+for (const file of readdirSync("dist/assets")) {
+  const ext = file.split(".").pop();
+  const type = { glb: "model/gltf-binary", mp3: "audio/mpeg" }[ext];
+  if (type)
+    binary[file] =
+      "data:" +
+      type +
+      ";base64," +
+      readFileSync("dist/assets/" + file).toString("base64");
+}
+let code = read(js[1]);
+if (/\bimport\.meta\b|\bexport\s*\{/.test(code))
+  throw Error("Expected a self-contained Vite bundle");
+for (const file of Object.keys(binary)) {
+  const ref = JSON.stringify("/assets/" + file);
+  if (!code.includes(ref)) throw Error("Asset reference missing: " + file);
+  code = code.replaceAll(ref, "assetURL(" + JSON.stringify(file) + ")");
+}
+const local = "window.caitsithFiles=" + JSON.stringify(binary) + ";";
+const name =
+  "local-" +
+  createHash("sha256").update(local).digest("hex").slice(0, 12) +
+  ".js";
+writeFileSync("dist/" + name, local);
+const runtime = `(async function(){
+"use strict";
+const embedded=window.caitsithFiles;
+delete window.caitsithFiles;
+const assetURL=file=>embedded?embedded[file]:new URL("./assets/"+file,document.baseURI).href;
+${code}
+})().catch(error=>{
+ document.querySelector("#loading").textContent="ゲームを起動できませんでした。もう一度開いてください。";
+ console.error(error);
+});`;
+writeFileSync("dist/" + js[1], runtime);
+writeFileSync("dist/" + css[1], read(css[1]).replaceAll("/assets/", "./"));
+html = html
+  .replace(js[0], "")
+  .replace(css[0], '<link rel="stylesheet" href="./' + css[1] + '"')
+  .replace(/<link rel="manifest"[^>]*>/, "")
+  .replaceAll('href="/cat-', 'href="./cat-')
+  .replace('href="/cat.svg"', 'href="./cat.svg"')
+  .replace(
+    "</body>",
+    `<script>
+(() => {
+  const load = (src, next) => {
+    const tag = document.createElement("script");
+    tag.src = src;
+    tag.onload = next;
+    tag.onerror = () => {
+      document.querySelector("#loading").textContent = "読み込みに失敗しました。配布フォルダをすべて展開してから開いてください。";
+    };
+    document.body.append(tag);
+  };
+  const run = () => load("./${js[1]}");
+  if (location.protocol === "file:") load("./${name}", run);
+  else {
+    const app = document.createElement("link");
+    app.rel = "manifest";
+    app.href = "./manifest.webmanifest";
+    document.head.append(app);
+    run();
+  }
+})();
+</script>
+</body>`,
+  );
+writeFileSync("dist/index.html", html);

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width,initial-scale=1,viewport-fit=cover"
+    />
+    <link rel="icon" href="/cat.svg" />
+    <link rel="apple-touch-icon" href="/cat-192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta name="theme-color" content="#0a1224" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <title>CAITSITH ｜ 雨上がりの路地裏</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body class="lobby">
+    <main id="titleScreen">
+      <div class="titles">
+        <div class="location">月見通り　／　雨上がりの路地裏</div>
+        <h1>CAITSITH</h1>
+        <p id="synopsis">雨がやんだ。遠くで、猫が呼んでいる。</p>
+        <div class="choices">
+          <button id="demo" disabled>体験版<span>自由に探索</span></button>
+          <button id="story" disabled>
+            シナリオ<span id="slot">第１章から</span>
+          </button>
+        </div>
+        <button id="fresh" hidden>シナリオを最初から</button>
+        <div id="loading" role="status">路地裏を読み込み中…</div>
+      </div>
+      <div id="offline" role="status"></div>
+    </main>
+    <div id="touch">
+      <div id="stick"><i></i></div>
+      <button id="jump" data-code="Space">跳ぶ</button>
+      <button id="action" data-code="KeyE">調べる</button>
+      <button id="meow" data-code="KeyQ">鳴く</button>
+      <button id="sniff" data-code="KeyF">匂い</button>
+      <button id="nap" data-code="KeyZ">眠る</button>
+    </div>
+    <div id="chapterName" aria-live="polite"></div>
+    <div id="finale" hidden>
+      <small>CAITSITH　／　終幕</small>
+      <h2>街の外、最初の朝</h2>
+      <p>
+        朝露がひげをくすぐる。隣でスミが、小さくあくびをした。<br />遠く、始発の音が草の波に消えていく。
+      </p>
+      <button id="roam">草原を散歩する</button>
+      <button id="return">タイトルへ</button>
+    </div>
+    <header>
+      <svg
+        width="33"
+        height="33"
+        viewBox="0 0 40 40"
+        fill="currentColor"
+        style="transform: rotate(-15deg)"
+      >
+        <ellipse cx="6" cy="16" rx="4" ry="6" />
+        <ellipse cx="15" cy="9" rx="4" ry="6" />
+        <ellipse cx="26" cy="9" rx="4" ry="6" />
+        <ellipse cx="34" cy="17" rx="4" ry="6" />
+        <path d="M9 27 Q20 7 31 27 Q37 40 22 35 Q20 34 17 35 Q2 40 9 27" />
+      </svg>
+      <b>CAITSITH</b><span>雨上がりの路地裏</span>
+    </header>
+    <nav>
+      <button
+        id="music"
+        title="BGMを止める (N)"
+        aria-label="BGM"
+        aria-pressed="true"
+      >
+        <svg viewBox="0 0 24 24">
+          <path d="M8 17V6l12-3v11M8 9l12-3" />
+          <ellipse cx="5" cy="17.5" rx="3" ry="2.3" />
+          <ellipse cx="17" cy="14.5" rx="3" ry="2.3" />
+          <path class="off" d="M3 2l18 20" />
+        </svg>
+      </button>
+      <button
+        id="sound"
+        title="環境音と効果音を切り替え (M)"
+        aria-label="環境音と効果音"
+        aria-pressed="false"
+      >
+        <svg>
+          <path d="M3 9h4l5-4v14l-5-4H3z" />
+          <path id="wave" d="M16 10l5 5m0-5-5 5" />
+        </svg>
+      </button>
+      <button id="view" title="視点切替 (V)" aria-label="視点切替">
+        <svg>
+          <path d="M2 12Q12 -3 22 12Q12 27 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+      </button>
+      <button id="help" title="操作と猫の設定 (H)" aria-label="操作と猫の設定">
+        <svg>
+          <path
+            d="M3 5h18v14H3zM6 9h1m4 0h1m4 0h1M6 12h1m4 0h1m4 0h1M9 15h6"
+          /></svg
+        ><span>操作方法</span>
+      </button>
+    </nav>
+    <footer>
+      <span id="bearing" aria-hidden="true">↑</span>
+      <small id="tag">目標</small>
+      <div id="goal">室外機を伝って屋上へ</div>
+    </footer>
+    <div id="notice">路地裏を読み込み中…</div>
+    <div id="hint"></div>
+    <dialog>
+      <button id="close" aria-label="閉じる">×</button><small>CAITSITH</small>
+      <h2>操作方法</h2>
+      <p id="touchHelp">
+        左のスティックで移動。大きく倒すと走ります。画面をなぞって視点を変え、進みたい方向に倒しながら「跳ぶ」をタップ。近くの相手や家具には「調べる」で触れ合えます。
+      </p>
+      <section>
+        移動 ／ 走る<strong>W A S D　／　Shift</strong> カメラ<strong
+          >ドラッグ・方向キー</strong
+        >
+        ズーム<strong>ホイール</strong>ジャンプ ／ 忍び足<strong
+          >Space　／　Ctrl</strong
+        >
+        調べる・遊ぶ<strong>E</strong> 鳴く ／ 匂いを嗅ぐ<strong
+          >Q　／　F</strong
+        >
+        眠る・起きる<strong>Z</strong> 視点切替<strong>V</strong> BGM ／
+        環境音・効果音<strong>N　／　M</strong>
+        アパートの窓へ（体験版）<strong>B</strong>最初の場所に戻る<strong
+          >R</strong
+        >
+      </section>
+      <h3>毛色と模様</h3>
+      <div id="coats"></div>
+      <p id="condition"></p>
+      <div class="menuActions">
+        <button id="backTitle">タイトルへ</button
+        ><button id="retry">出発地点へ</button>
+      </div>
+      <button id="resume">ゲームに戻る</button>
+    </dialog>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>
