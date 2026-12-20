@@ -20,6 +20,8 @@ iPhone の Safari で配信先を開き、共有メニューの「ホーム画�
 
 PC でファイルを直接開くための `dist/local-*.js` は、全モデルと音源を埋め込んだ大きなファイルになる。Cloudflare Workers の静的アセットは1ファイル25 MiBまでなので、同梱の `public/.assetsignore` を Vite が `dist/.assetsignore` にコピーし、Wrangler がこのファイルをアップロード対象から除外する。Web と PWA は `assets/` 内の個別ファイルを読むため、除外しても動作する。PC 用 ZIP には引き続き `local-*.js` を含む。
 
+Cloudflare の `/index.html` から `/` への転送応答は、Service Worker のキャッシュに格納する際に通常の Response に変換する。転送済み応答をそのまま返すと、次回起動時にブラウザがナビゲーションを拒否する。修正前のキャッシュで開けなくなった場合は、公開 URL の `/recover` を開くとセーブを保持して Service Worker を更新する。
+
 ## 空と時刻
 
 章の見出しには各章の開始時刻を、画面左下には物語の現在時刻を5分刻みで表示する。時刻は道のりと出来事に連動する。引き返しても巻き戻らず、再開時には進行を記録した地点の時刻を引き継ぐ。夕方の雲から月夜、雨雲、夜明けまでの空と光は journey/atmosphere.js で調整できる。
@@ -66,6 +68,8 @@ BGM はオリジナル曲「路地のアンコール」の32小節を共有し�
 iPhone では左スティックで移動、画面のドラッグで視点変更。移動しながら右の「跳ぶ」を押すと前方へ跳ぶ。接近して「調べる」が金色になったらタップする。「匂い」と「鳴く」はそれぞれ PC の F と Q に相当する。操作メニューから再開地点またはタイトルに戻れる。PC は WASD とマウス、ジャンプは Space、調べる操作は E。N は BGM、M は環境音と効果音。
 
 ## 動作確認
+
+`node offline-redirect-test.mjs` は Cloudflare と同じリダイレクトを再現し、修正前の起動失敗、既存 Service Worker の更新、Chrome と WebKit でのオンライン・オフライン再起動を検証する。
 
 開発サーバーの起動中に `node soundscape-test.mjs` で6章の代表座標を約59秒で移動し、ブラウザから録音した /tmp/night-sound.webm と音量の測定値を出力する。`npm run package` 後に `node music-test.mjs` で開発版、単体 HTML、共通版の曲のループ、切り替え、草原からの再開を確認できる。
 

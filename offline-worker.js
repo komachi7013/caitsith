@@ -3,15 +3,31 @@ const root = new URL(self.registration.scope);
 const namespace = "caitsith@" + root.pathname + "|";
 const current = namespace + VERSION;
 const absolute = (path) => new URL(path.slice(1), root).href;
+function cleanResponse(response) {
+  if (!response.redirected) return response;
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(current)
-      .then((cache) =>
-        cache.addAll(
-          FILES.map((path) => new Request(absolute(path), { cache: "reload" })),
-        ),
-      ),
+    (async () => {
+      const cache = await caches.open(current);
+      await Promise.all(
+        FILES.map(async (path) => {
+          const request = new Request(absolute(path), { cache: "reload" });
+          const response = await fetch(request);
+          if (!response.ok)
+            throw Error("Offline cache: " + response.status + " " + path);
+          // Cloudflare redirects /index.html to /. Navigation requests cannot
+          // use a cached Response whose redirected flag is true.
+          await cache.put(request, cleanResponse(response));
+        }),
+      );
+      await self.skipWaiting();
+    })(),
   );
 });
 self.addEventListener("activate", (event) => {
@@ -38,7 +54,7 @@ self.addEventListener("fetch", (event) => {
       if (!hit) return fetch(req);
       // Safari streams audio with byte ranges, even on the first play.
       const range = req.headers.get("range");
-      if (!range) return hit;
+      if (!range) return cleanResponse(hit);
       const m = /^bytes=(\d*)-(\d*)$/.exec(range);
       const blob = await hit.blob(),
         size = blob.size;
