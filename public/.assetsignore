@@ -1,0 +1,3 @@
+# Only file:// launches use this embedded copy of all models and audio.
+# Web and PWA launches load the individual files in assets/ instead.
+/local-*.js
