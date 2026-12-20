@@ -38,6 +38,24 @@ const name =
 writeFileSync("dist/" + name, local);
 const runtime = `(async function(){
 "use strict";
+// Retry same-origin game assets outside the worker if Safari rejects its response.
+const directFetch=window.fetch.bind(window);
+window.fetch=async (input,options)=>{
+ const request=new Request(input,options);
+ const url=new URL(request.url);
+ const asset=request.method==="GET" && url.origin===location.origin &&
+   url.pathname.includes("/assets/") && !url.searchParams.has("_network");
+ if(!asset)return directFetch(input,options);
+ try {
+   const response=await directFetch(request);
+   if(response.ok && !response.headers.get("content-type")?.includes("text/html"))return response;
+   if(!response.ok && response.status<500 && response.status!==404)return response;
+ } catch(error) {
+   if(request.signal.aborted)throw error;
+ }
+ url.searchParams.set("_network","1");
+ return directFetch(new Request(url,request));
+};
 const embedded=window.caitsithFiles;
 delete window.caitsithFiles;
 const assetURL=file=>embedded?embedded[file]:new URL("./assets/"+file,document.baseURI).href;
