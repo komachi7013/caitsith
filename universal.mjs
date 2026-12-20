@@ -43,7 +43,13 @@ delete window.caitsithFiles;
 const assetURL=file=>embedded?embedded[file]:new URL("./assets/"+file,document.baseURI).href;
 ${code}
 })().catch(error=>{
- document.querySelector("#loading").textContent="ゲームを起動できませんでした。もう一度開いてください。";
+ const status=document.querySelector("#loading");
+ status.textContent="ゲームの初期化に失敗しました。";
+ const detail=document.createElement("small");
+ detail.style.display="block";
+ detail.style.overflowWrap="anywhere";
+ detail.textContent=(error?.name || "Error")+": "+(error?.message || String(error));
+ status.append(detail);
  console.error(error);
 });`;
 writeFileSync("dist/" + js[1], runtime);
