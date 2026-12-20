@@ -38,7 +38,7 @@ const name =
 writeFileSync("dist/" + name, local);
 const runtime = `(async function(){
 "use strict";
-// Retry same-origin game assets outside the worker if Safari rejects its response.
+// Read online assets directly. Retain the worker cache as an offline fallback.
 const directFetch=window.fetch.bind(window);
 window.fetch=async (input,options)=>{
  const request=new Request(input,options);
@@ -46,15 +46,19 @@ window.fetch=async (input,options)=>{
  const asset=request.method==="GET" && url.origin===location.origin &&
    url.pathname.includes("/assets/") && !url.searchParams.has("_network");
  if(!asset)return directFetch(input,options);
+ const direct=new URL(url);
+ direct.searchParams.set("_network","1");
+ const online=navigator.onLine!==false;
+ const first=online?new Request(direct,request):request;
+ const fallback=online?request:new Request(direct,request);
  try {
-   const response=await directFetch(request);
+   const response=await directFetch(first);
    if(response.ok && !response.headers.get("content-type")?.includes("text/html"))return response;
    if(!response.ok && response.status<500 && response.status!==404)return response;
  } catch(error) {
    if(request.signal.aborted)throw error;
  }
- url.searchParams.set("_network","1");
- return directFetch(new Request(url,request));
+ return directFetch(fallback);
 };
 const embedded=window.caitsithFiles;
 delete window.caitsithFiles;
@@ -90,7 +94,8 @@ html = html
       if(location.protocol!=="file:" && !retried){
         tag.remove();
         const direct=new URL(src,document.baseURI);
-        direct.searchParams.set("_network","1");
+        if(direct.searchParams.has("_network"))direct.searchParams.delete("_network");
+        else direct.searchParams.set("_network","1");
         document.querySelector("#loading").textContent="ゲーム本体の読み込みを再試行しています…";
         load(direct.href,next,true);
         return;
@@ -120,7 +125,7 @@ html = html
     };
     document.body.append(tag);
   };
-  const run = () => load("./${js[1]}");
+  const run = () => load("./${js[1]}" + (location.protocol!=="file:" && navigator.onLine!==false?"?_network=1":""));
   if (location.protocol === "file:") load("./${name}", run);
   else {
     const app = document.createElement("link");

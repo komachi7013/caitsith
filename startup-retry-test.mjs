@@ -8,7 +8,7 @@ try{
   await page.route("**/assets/index-*.js*",async route=>{
    tries++;
    const direct=new URL(route.request().url()).searchParams.get("_network")==="1";
-   if(!direct||failBoth)return route.fulfill({status:503,contentType:"text/plain",body:"temporarily unavailable"});
+   if(direct||failBoth)return route.fulfill({status:503,contentType:"text/plain",body:"temporarily unavailable"});
    return route.fulfill({contentType:"text/javascript",body:"window.started=(window.started||0)+1;document.querySelector('#loading').textContent='';"});
   });
   await page.goto("http://127.0.0.1:4174/");
