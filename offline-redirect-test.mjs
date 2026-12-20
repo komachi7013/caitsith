@@ -14,7 +14,8 @@ self.addEventListener("fetch",e=>{
 });
 `;
 const fixed = readFileSync("offline-worker.js", "utf8");
-let upgrade = false;
+let upgrade = false,
+  quotaFailure = false;
 const server = createServer((req, res) => {
   const path = new URL(req.url, "http://localhost").pathname;
   if (path === "/index.html") {
@@ -27,15 +28,20 @@ const server = createServer((req, res) => {
     res.setHeader("Cache-Control", "no-store");
     res.end(
       "const VERSION='" +
-        (upgrade ? "fixed" : "legacy") +
+        (upgrade ? "fixed-" + quotaFailure : "legacy") +
         "',FILES=['/index.html'];\n" +
-        (upgrade ? fixed : old),
+        (upgrade
+          ? (quotaFailure
+              ? 'Cache.prototype.put=async()=>{throw new DOMException("Storage full","QuotaExceededError")};\n'
+              : "") + fixed
+          : old),
     );
     return;
   }
   res.setHeader("Content-Type", "text/html");
-  if(path==="/recover"){
-    res.end(readFileSync("public/recover.html","utf8"));return;
+  if (path === "/recover") {
+    res.end(readFileSync("public/recover.html", "utf8"));
+    return;
   }
   res.end(
     "<!doctype html><title>Offline redirect test</title><main>ready</main>",
@@ -54,7 +60,7 @@ try {
       let page = await ctx.newPage();
       await page.goto(url);
       await page.evaluate(async () => {
-        localStorage.setItem("caitsith.night.v2","7");
+        localStorage.setItem("caitsith.night.v2", "7");
         await navigator.serviceWorker.register("/sw.js");
         await navigator.serviceWorker.ready;
         if (!navigator.serviceWorker.controller)
@@ -75,12 +81,39 @@ try {
       await page.close();
       page = await ctx.newPage();
       upgrade = true;
+      quotaFailure = true;
       await page.goto(url + "/recover");
-      await page.waitForURL(url+"/");
+      await page.waitForURL(url + "/");
       await page.waitForSelector("main");
       await page.reload();
       assert.equal(await page.locator("main").textContent(), "ready");
-      assert.equal(await page.evaluate(()=>localStorage.getItem("caitsith.night.v2")),"7");
+      assert.equal(
+        await page.evaluate(() => localStorage.getItem("caitsith.night.v2")),
+        "7",
+      );
+      const save = () =>
+        page.evaluate(
+          () =>
+            new Promise((resolve) => {
+              const channel = new MessageChannel();
+              channel.port1.onmessage = (e) => resolve(e.data);
+              navigator.serviceWorker.controller.postMessage("CACHE_OFFLINE", [
+                channel.port2,
+              ]);
+            }),
+        );
+      assert.equal((await save()).ready, false);
+      await page.reload();
+      assert.equal(await page.locator("main").textContent(), "ready");
+      console.log(
+        engine.name(),
+        "quota failure did not prevent recovery or online reload",
+      );
+      quotaFailure = false;
+      await page.goto(url + "/recover");
+      await page.waitForURL(url + "/");
+      await page.waitForSelector("main");
+      assert.equal((await save()).ready, true);
       await ctx.setOffline(true);
       await page.reload();
       assert.equal(await page.locator("main").textContent(), "ready");

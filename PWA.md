@@ -20,7 +20,7 @@ iPhone の Safari で配信先を開き、共有メニューの「ホーム画�
 
 PC でファイルを直接開くための `dist/local-*.js` は、全モデルと音源を埋め込んだ大きなファイルになる。Cloudflare Workers の静的アセットは1ファイル25 MiBまでなので、同梱の `public/.assetsignore` を Vite が `dist/.assetsignore` にコピーし、Wrangler がこのファイルをアップロード対象から除外する。Web と PWA は `assets/` 内の個別ファイルを読むため、除外しても動作する。PC 用 ZIP には引き続き `local-*.js` を含む。
 
-Cloudflare の `/index.html` から `/` への転送応答は、Service Worker のキャッシュに格納する際に通常の Response に変換する。転送済み応答をそのまま返すと、次回起動時にブラウザがナビゲーションを拒否する。修正前のキャッシュで開けなくなった場合は、公開 URL の `/recover` を開くとセーブを保持して Service Worker を更新する。
+Cloudflare の `/index.html` から `/` への転送応答は、Service Worker のキャッシュに格納する際に通常の Response に変換する。転送済み応答をそのまま返すと、次回起動時にブラウザがナビゲーションを拒否する。修正前のキャッシュで開けなくなった場合は、公開 URL の `/recover` を開くとセーブを保持して Service Worker を更新する。更新は全章の保存を待たずに完了する。オフライン保存はゲームの起動後に別途行い、全ファイルの保存が完了した場合だけ「オフラインでプレイできます」と表示する。保存に失敗してもオンラインのまま遊べる。
 
 ## 空と時刻
 

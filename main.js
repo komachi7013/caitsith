@@ -1336,16 +1336,33 @@ else if (import.meta.env.PROD && "serviceWorker" in navigator) {
   status.textContent = "オフライン用に保存中…";
   navigator.serviceWorker
     .register("./sw.js")
-    .then((reg) => {
-      const sw = reg.installing;
-      sw?.addEventListener("statechange", () => {
-        if (sw.state === "redundant" && !reg.active)
-          status.textContent = "オフライン保存に失敗しました";
-      });
-      return navigator.serviceWorker.ready;
-    })
-    .then(() => {
-      status.textContent = "オフラインでプレイできます";
+    .then(async (reg) => {
+      const worker = reg.installing || reg.waiting;
+      if (worker && worker.state !== "activated") {
+        await new Promise((resolve, reject) => {
+          const check = () => {
+            if (worker.state === "activated") resolve();
+            if (worker.state === "redundant")
+              reject(Error("Service Worker update failed"));
+          };
+          worker.addEventListener("statechange", check);
+          check();
+        });
+      }
+      const active = reg.active || (await navigator.serviceWorker.ready).active;
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => {
+        status.textContent = "オンラインでプレイ中";
+        channel.port1.close();
+      }, 180000);
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer);
+        status.textContent = event.data.ready
+          ? "オフラインでプレイできます"
+          : "オンラインでプレイ中（オフライン保存は未完了）";
+        channel.port1.close();
+      };
+      active.postMessage("CACHE_OFFLINE", [channel.port2]);
     })
     .catch(() => {
       status.textContent = "オンラインでプレイ中";

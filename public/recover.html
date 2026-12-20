@@ -23,7 +23,7 @@
   </style>
   <h1>CAITSITH 読み込みの復旧</h1>
   <p id="status" role="status">
-    オフライン用データを更新しています。通信が完了するとゲームに戻ります。
+    読み込みの仕組みを更新しています。完了するとゲームに戻ります。
   </p>
   <p>セーブデータは保持されます。</p>
   <a href="./">ゲームへ戻る</a>
@@ -40,7 +40,7 @@
           const check = () => {
             if (worker.state === "activated") resolve();
             if (worker.state === "redundant")
-              reject(Error("オフライン用データを更新できませんでした。"));
+              reject(Error("読み込みの仕組みを更新できませんでした。"));
           };
           worker.addEventListener("statechange", check);
           check();
