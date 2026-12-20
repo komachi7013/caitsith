@@ -1,7 +1,7 @@
 import { stepHeight } from "./street/housing-layout.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import url from "./hero.glb?url&inline";
+import url from "./hero.glb?url";
 import { group } from "./world.js";
 import { groom } from "./groom.js";
 const { damp, lerp, smoothstep, clamp } = T.MathUtils;

@@ -51,6 +51,7 @@ self.addEventListener("fetch", (event) => {
   const req = event.request,
     url = new URL(req.url);
   if (req.method !== "GET" || url.origin !== location.origin) return;
+  if(url.searchParams.has("_network"))return;
   if (!url.pathname.startsWith(root.pathname)) return;
   const path = "/" + (url.pathname.slice(root.pathname.length) || "index.html");
   if (!FILES.includes(path)) return;

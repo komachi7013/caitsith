@@ -64,11 +64,19 @@ html = html
     "</body>",
     `<script>
 (() => {
-  const load = (src, next) => {
+  const load = (src, next, retried = false) => {
     const tag = document.createElement("script");
     tag.src = src;
     tag.onload = next;
     tag.onerror = async () => {
+      if(location.protocol!=="file:" && !retried){
+        tag.remove();
+        const direct=new URL(src,document.baseURI);
+        direct.searchParams.set("_network","1");
+        document.querySelector("#loading").textContent="ゲーム本体の読み込みを再試行しています…";
+        load(direct.href,next,true);
+        return;
+      }
       const status = document.querySelector("#loading");
       if (location.protocol === "file:") {
         status.textContent = "読み込みに失敗しました。配布フォルダをすべて展開してから開いてください。";
@@ -78,10 +86,12 @@ html = html
       status.textContent = "ゲーム本体を読み込めませんでした。通信状態を確認して再読み込みしてください。";
       const detail = document.createElement("small");
       detail.style.display = "block";
+      detail.style.overflowWrap = "anywhere";
       detail.textContent = url.pathname;
       status.append(detail);
       console.error("Game script failed to load", url.href);
       try {
+        url.searchParams.set("_network","1");
         const result = await fetch(url, {method:"HEAD", cache:"no-store"});
         detail.textContent += " · HTTP " + result.status;
         if (result.ok) detail.textContent += " · " + (result.headers.get("content-type") || "形式不明");

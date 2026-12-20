@@ -8,7 +8,7 @@ const html = read("index.html")
       '<script type="module">' +
       read(file)
         .replace(
-          /\/assets\/(?:Dawn|Underpass|Skyline|Asanagi|Yokocho|Tsukimi|Apartment|Neighbors|Sumi|Mugi|Hachi)-[\w-]+\.glb/g,
+          /\/assets\/(?:hero|Railcar|Dawn|Underpass|Skyline|Asanagi|Yokocho|Tsukimi|Apartment|Neighbors|Sumi|Mugi|Hachi)-[\w-]+\.glb/g,
           (path) =>
             "data:model/gltf-binary;base64," +
             readFileSync("dist" + path).toString("base64"),

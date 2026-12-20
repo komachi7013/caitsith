@@ -660,3 +660,7 @@ body:has(#finale:not([hidden]))
 body:not(.scenario) #chapterName {
   display: none;
 }
+
+/* File names and status codes must stay readable on narrow phone screens. */
+#loading { position: static; top: auto; overflow-wrap: anywhere; white-space: normal; max-width: 100%; }
+#loading small { display: block; white-space: normal; overflow-wrap: anywhere; }

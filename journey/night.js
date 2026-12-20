@@ -2,7 +2,7 @@ import { city } from "../street/skyline.js";
 import { extension } from "../street/housing-layout.js";
 import * as T from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import railURL from "./Railcar.glb?url&inline";
+import railURL from "./Railcar.glb?url";
 import { underpass } from "../street/underpass.js";
 const car = (await new GLTFLoader().loadAsync(railURL)).scene;
 export function rail(scene) {
