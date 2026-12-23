@@ -89,26 +89,27 @@ for name in ['cement','tile','enamel','timber']:
 # One UV atlas shared across the shopfronts, product wraps and inspection plates.
 S=2048
 atlas=Image.new('RGB',(S,S),'#101827')
-def font(n,bold=True):
- return ImageFont.truetype(glob.glob('/System/Library/Fonts/*角*W'+('6' if bold else '3')+'.ttc')[0],n)
+def font(n,bold=True,face=None):
+ return ImageFont.truetype(glob.glob('/System/Library/Fonts/'+(face or ('*角*W'+('6' if bold else '3')))+'.ttc')[0],n)
 def rect(x,y,w,h,bg):
  d=ImageDraw.Draw(atlas);d.rectangle((x,y,x+w-1,y+h-1),fill=bg)
 def label(x,y,w,h,text,bg,fg='#ffffff',sub='',edge=True):
  rect(x,y,w,h,bg)
  d=ImageDraw.Draw(atlas)
  if edge:d.rounded_rectangle((x+6,y+6,x+w-7,y+h-7),radius=5,outline=fg,width=2)
+ face={'大衆酒場':'*明朝*','カラオケ':'*角*W9','やきとり':'*丸*','兰州拉面':'Supplemental/Songti','ホテル':'*角*W3','月ノ珈琲':'*明朝*','夜喫茶':'*明朝*','月 見 通 り':'*明朝*','いらっしゃいませ':'*丸*','やきとり  月見亭':'*明朝*'}.get(text)
  if h>w:
-  for j,v in enumerate(text):d.text((x+w/2,y+(j+.48)*(h-32)/len(text)+12),v,font=font(int(min(w*.74,(h-38)/len(text)))),anchor='mm',fill=fg)
+  for j,v in enumerate(text):d.text((x+w/2,y+(j+.48)*(h-32)/len(text)+12),v,font=font(int(min(w*.74,(h-38)/len(text))),face=face),anchor='mm',fill=fg)
  else:
   size=int(min(h*(.59 if sub else .71),w/(len(text)+.7)))
-  d.text((x+w/2,y+h*(.38 if sub else .48)),text,font=font(size),fill=fg,anchor='mm')
+  d.text((x+w/2,y+h*(.38 if sub else .48)),text,font=font(size,face=face),fill=fg,anchor='mm')
   if sub:d.text((x+w/2,y+h*.824),sub,font=font(int(min(h*.167,w/(len(sub)*.7))),False),anchor='mm',fill=fg)
 for i,(name,bg,c,tag) in enumerate([
  ('天然水','#bdeeff','#1055a2','SPRING'),('緑茶','#306832','#ffedad','宇 治 茶'),('月珈琲','#242439','#ebcb84','BLACK'),('蜜柑','#ff8522','#ffffff','100%'),('ラムネ','#148cc2','#efffff','SODA'),('白桃','#ffb6b6','#962148','果 汁'),('麦茶','#b6712b','#ffffdf','香ばし'),('コーラ','#b31c2c','#fffedc','COLA')]):
  x=i*256;rect(x,0,256,320,bg);d=ImageDraw.Draw(atlas)
  for r in range(14):d.arc((x+12-r*4,149-r*4,x+423+r*4,324+r*4),193,281,fill=c,width=1)
  d.ellipse((x+84,24,x+172,112),fill=c);d.ellipse((x+104,17,x+172,94),fill=bg)
- d.text((x+128,157),name,font=font(62),fill=c,anchor='mm',stroke_width=1)
+ d.text((x+128,157),name,font=font(62,face=['*角*W5','*明朝*','*明朝*','*丸*','*角*W8','*丸*','*明朝*','*角*W9'][i]),fill=c,anchor='mm',stroke_width=1)
  d.text((x+128,224),tag,font=font(29),fill=c,anchor='mm')
  d.line((x+19,270,x+237,270),fill=c,width=3)
  d.text((x+128,293),'TSUKIMI   /   350 ml',font=font(16),fill=c,anchor='mm')
@@ -116,7 +117,7 @@ label(0,320,768,192,'月見天然水','#fafafa','#0b4482','M I N E R A L    W A 
 label(768,320,768,192,'月ノ珈琲','#a81223','#fff1cc','T S U K I    R O A S T E R S',False)
 for i in range(4):label(1536+i*128,320,128,96,'¥'+str(120+10*i),'#e4edff','#092963','つめた〜い',False)
 label(1536,416,512,96,'おつり・返却','#151c22','#fbf7d3',edge=False)
-for i,(t,b,c) in enumerate([('大衆酒場','#260f1c','#ff3d43'),('カラオケ','#101e39','#36e8ff'),('焼き鳥','#efdfb8','#2b1520'),('ラーメン','#b61418','#fff2c5'),('洗濯','#0d2842','#89ffff'),('ホテル','#331328','#ff6b35')]):
+for i,(t,b,c) in enumerate([('大衆酒場','#260f1c','#ff3d43'),('カラオケ','#101e39','#36e8ff'),('やきとり','#efdfb8','#2b1520'),('兰州拉面','#b61418','#fff2c5'),('洗濯','#0d2842','#89ffff'),('ホテル','#331328','#ff6b35')]):
  label(i*160,512,160,640,t,b,c)
 label(960,512,1088,192,'コインランドリー','#23162e','#ff4a95','WASH   &   DRY     •     OPEN   24   HOURS')
 label(960,704,1088,224,'月 見 通 り','#101828','#68eaff','T S U K I M I    A L L E Y')

@@ -24,6 +24,10 @@ blue=mat('Television','77b6ff',0,.45,1.5)
 gold=mat('Old copper','be915e',.55,.37)
 green=[mat('Leaf '+str(i),v) for i,v in enumerate(['1d573e','719047','456837','306b52'])]
 cloth=[mat('Linen '+str(i),c) for i,c in enumerate(['f0cc8c','f6ead8','457899','b44541','7c9e9e','192e4d','ba847d'])]
+notice=material('Neighbourhood print',tex='residential.png',rough=.72,light=.23)
+def label(x,y,z,w,h,rect,side=0):
+ decal(notice,x,y,z,w,h,(rect[0],rect[1]*2,rect[2],rect[3]*2),side)
+
 def rod(m,x,y,z,r,h,n=10):pipe(m,[(x,y,z),(x,y+h,z)],r,n)
 def bulb(x,y,z,c=butter):
  rod(black,x,y-.08,z,.097,.18)
@@ -63,7 +67,19 @@ def wheel(x,y,z,r):
   a=k*pi/12;dy=(r-.032)*sin(a);dz=(r-.032)*cos(a)
   pipe(metal,[(x,y-dy,z-dz),(x,y+dy,z+dz)],.0028,4)
 def bike(x,z,m):
- for t in [-.55,.55]:wheel(x,.36,z+t,.335)
+ for t in [-.55,.55]:
+  wheel(x,.36,z+t,.335)
+  pipe(metal,[(x-.072,.36,z+t),(x+.072,.36,z+t)],.031,12)
+  pipe(m,[(x,.36+.365*sin(k*pi/16),z+t+.365*cos(k*pi/16)) for k in range(2,15)],.02,7)
+ pipe(metal,[(x,.36,z-.55),(x,.91,z-.35),(x,1.046,z-.39)],.025)
+ pipe(metal,[(x,.88,z-.367),(x,.78,z-.646)],.012)
+ pipe(black,[(x,.37,z+.55),(x+.123,.058,z+.422),(x+.152,.058,z+.422)],.012)
+ for q in [-1,1]:
+  pipe(black,[(x+q*.158,1.071,z-.347),(x+q*.279,1.091,z-.319)],.021)
+  pipe(metal,[(x,.378,z+.1),(x+q*.078,.378,z+.1),(x+q*.078,.378+.134*q,z+.1)],.011)
+  box(black,x+q*.125,.378+.134*q,z+.1,.098,.036,.064)
+ pipe(metal,[(x+.056,.378+.094*sin(k*pi/12),z+.1+.094*cos(k*pi/12)) for k in range(24)],.01,6,True)
+ for q in [-1,1]:pipe(black,[(x+.056,.378+q*.094,z+.1),(x+.056,.36+q*.035,z+.55)],.006)
  for path in [[(-.55,.36),(.1,.38),(.55,.36),(.24,.86),(-.36,.92),(-.55,.36)],[(-.35,.92),(.1,.38),(.26,.96)]]:
   pipe(m,[(x,y,z+t) for t,y in path],.021)
  box(black,x,.99,z+.27,.192,.069,.25,.024)
@@ -76,6 +92,11 @@ def bike(x,z,m):
 assembly('Sakuragaoka')
 for side,centres in [(-1,[-5.5,.95,7.4,13.85,20.3]),(1,[14.22,20.67])]:
  for j,z in enumerate(centres):
+  # The first bay on the east must leave the apartment directory visible.
+  compact=side==1 and j==0
+  if compact:
+   assembly('SakuragaokaEntrance')
+   bay=collection
   x=side*(4.43+random.random()*.48)
   def face(m,q,y,t,w,h,d):box(m,x+side*q,y,z+t,w,h,d)
   face(wall if j%2 else cedar,2.01,3.17,0,4,6.33,6.29)
@@ -102,10 +123,38 @@ for side,centres in [(-1,[-5.5,.95,7.4,13.85,20.3]),(1,[14.22,20.67])]:
   face(slate,-1.28,.973,1.01,.345,.076,3.71)
   face(teal,-1.3,1.19,-.77,.428,.31,.446)
   face(black,-1.531,1.24,-.77,.014,.043,.31)
+  # Mail flap, address plaque, ceramic bell and recessed entry steps.
+  face(metal,-1.547,1.277,-.77,.053,.016,.372)
+  face(black,-1.521,1.116,-.661,.022,.041,.043)
+  face(slate,-1.47,.87,-.78,.058,.233,.285)
+  label(x-side*1.503,.87,z-.78,.255,.202,((j+(5 if side>0 else 0))*288,512,288,256),-side)
+  face(metal,-1.463,.612,-.779,.042,.143,.088)
+  face(butter,-1.493,.629,-.779,.021,.023,.028)
+  face(slate,-.54,.093,-1.87,.954,.186,1.41)
+  for k in range(7):face(tiles,-.54,.193,-2.466+k*.2,.95,.018,.196)
+  for k in (-1,1):
+   face(black,-.215,1.19,-1.91+k*.582,.106,2.38,.095)
+   face(metal,-.164,1.635,2.829*k,.015,.21,.144)
+  for t in [-2.82,-.78,2.79]:face(slate,-1.28,1.371,t,.397,.057,.393)
+  for h in [.34,1.81,3.16,4.819,5.61]:
+   rod(black,x-side*.28,h,z+2.87,.066,.054)
+   face(metal,-.148,h+.027,2.87,.27,.033,.038)
+  for k in range(3):
+   face(slate,-1.421,.37+k*.234,1.02,.048,.16,.326)
+   for t in [-.071,.071]:face(black,-1.449,.37+k*.234,1.02+t,.008,.112,.087)
+  if compact:assembly('KerbPot')
   plant(side*2.78,.06,z-.65,.155,.78)
+  if compact:collection=bay
   for k in range(5):plant(x-side*.73,.1,z+.52*k,.23,1.52+random.random())
   if j%2==1:bike(side*2.68,z+1.49,teal if side==1 else rust)
   face(wall,0,1.2,3.128,3,2.4,.14)
+  if compact:
+   # Remap this frontage only. Keep the rear party wall and the plant by the kerb.
+   for (col,material_id,bevel),(pts,_,_,_) in parts.items():
+    if col==bay:
+     for k,(a,b,c) in enumerate(pts):
+      pts[k]=(a,-17.42+(17.42+b)*.648,c)
+   assembly('Sakuragaoka')
 # Service poles, porcelain insulators, street lamps, suspended cables.
 for z in [-6,6.1,18.2]:
  x=-2.53
@@ -205,7 +254,21 @@ for floor in range(2):
    room(black,2.897,2.234,1.42,.222,.115,.496)
    room(ice if i%2 else butter,2.769,2.227,1.42,.049,.09,.388)
    room(cedar,2.598,.021,1.397,.535,.027,.88)
-   for t in [.41,.576]:room(cloth[i],2.625,.079,t,.293,.107,.132,.034)
+   for t in [.41,.576]:
+    room(black,2.625,.04,t,.293,.029,.132,.014)
+    room(cloth[i],2.688,.086,t,.174,.075,.131,.034)
+   for h in [.248,1.061,1.874]:
+    rod(metal,2.884,y+h,z+1.864,.017,.118)
+    room(metal,2.896,h+.055,1.834,.02,.082,.065)
+   # Escutcheon, cylinder, letter slot hood and viewer.
+   for h,r,m in [(1.544,.029,gold),(1.544,.017,night),(.922,.032,metal)]:
+    pipe(m,[(2.89,y+h,z+(1.382 if h>1 else 1.07)),(2.851 if m!=night else 2.846,y+h,z+(1.382 if h>1 else 1.07))],r,16)
+   room(black,2.848,.919,1.07,.009,.032,.006)
+   room(metal,2.801,.78,1.421,.049,.011,.393)
+   for k in range(5):room(black,2.767,1.394-k*.009,.513,.018,.004,.066)
+   for sign in [-1,1]:
+    room(metal,2.816,.722,1.421+sign*.181,.016,.015,.01)
+   for k in range(19):room(slate,2.598,.036,1.001+k*.044,.509,.003,.011)
    number(i,2.944,y+1.74,z+.555)
   else:
    for t in [-.326,1.63]:room(metal,2.944,.838,t,.113,1.676,.062)
@@ -215,6 +278,12 @@ for floor in range(2):
    room(black,2.865,.771,1.931,.089,.354,.169)
    room(butter,2.813,.803,1.931,.026,.073,.078)
   if floor:
+   for k in range(10):
+    room(slate,1.426,.003,-2.25+.5*k,.126,.006,.492)
+    for r in range(5):room(metal,1.426,.008,-2.45+.5*k+.099*r,.118,.006,.017)
+   for k in range(4):
+    room(metal,2.911,.059,-1.875+k*1.25,.067,.108,1.244)
+    room(black,2.103,.0015,-1.25+k*1.25,1.19,.003,.004)
    collection=rails
    for k in range(20):room(teal,1.28,.511,-2.39+k*.25,.028,1.027,.028)
    for h in [.086,.923,1.039]:room(teal,1.28,h,0,.078,.057,5)
@@ -228,7 +297,9 @@ for floor in range(2):
      collection=drying
      fabric(1.545,4.489,t,.502,.69+(k%3)*.165,cloth[[1,2,4,0,5][k]])
      collection=apartments
-     for s in [-1,1]:box(cloth[k],1.54,4.49,t+s*.161,.045,.104,.023)
+     for s in [-1,1]:
+      for q in [-1,1]:box(cloth[k],1.557+.022*q,4.495,t+s*.161,.013,.108,.023)
+      line(1.557,4.518,t+s*.161,.037,metal,.011)
    if j==1:
     for k in range(4):plant(1.568,2.51,z-.45+k*.479,.132,.48+k*.112)
   else:
@@ -245,7 +316,10 @@ for floor in range(2):
   # Weatherproof electricity meter, conduits, outlet and cable clips
   room(enamel,2.831,1.78,2.201,.188,.37,.28,.017)
   room(black,2.724,1.804,2.201,.032,.104,.194)
-  for k in range(5):room(ivory,2.703,1.812,2.139+.031*k,.008,.039,.013)
+  label(2.703,y+1.804,z+2.201,.178,.094,(i*336,768,336,256),-1)
+  for h in [1.631,1.929]:
+   for t in [2.096,2.306]:room(metal,2.734,h,t,.02,.014,.014)
+  for t in [2.117,2.231]:rod(metal,2.816,y+1.566,z+t,.023,.083)
   room(teal,2.701,1.661,2.25,.009,.031,.067)
   for k in range(2):
    t=z+2.117+.114*k
@@ -260,10 +334,23 @@ for k in range(20):
  box(slate,2.095,h-.015,z,1.654,.03,.242)
  box(ivory,2.095,h-.013,z+.097,1.652,.032,.028)
  for j in range(3):box(metal,2.095,h-.002,z+.056-j*.029,1.66,.006,.009)
- for x in [1.294,2.891]:rod(teal,x,h-.08,z,.022,1.083)
+ for x in [1.294,2.891]:
+  rod(teal,x,h-.08,z,.022,1.083)
+  rod(metal,x,h+.939,z,.035,.043)
+  box(metal,x,h+.008,z,.115,.016,.134,.004)
+  for q in [-1,1]:rod(gold,x+q*.039,h+.016,z+.042,.01,.009,6)
+ for x in [1.405,2.784]:
+  for q in [-1,1]:rod(black,x,h+.002,z+q*.062,.009,.003,10)
+ box(black,2.095,h-.08,z+.123,1.334,.012,.004)
 for x in [1.294,2.891]:
  for h,m,r in [(-.106,teal,.084),(.51,teal,.019),(.979,teal,.044),(1.012,gold,.026)]:
   pipe(m,[(x,h+.055,11.8),(x,h+2.555,6.9)],r)
+ for t in [7,8.96,11.77]:
+  box(teal,x,.054,t,.225,.073,.219,.006)
+  for a in [-1,1]:
+   for b in [-1,1]:rod(metal,x+.083*a,.09,t+.079*b,.017,.019,6)
+ pipe(teal,[(x,.135,7),(x,.763,8.96)],.029)
+ pipe(teal,[(x,.135,8.96),(x,1.78,7)],.029)
  rod(teal,x,.024,11.77,.063,1.101)
  rod(ice,x,1.02,11.77,.066,.135)
  for z in [7,8.96]:rod(teal,x,.01,z,.063,(11.8-z)*.51)
@@ -281,12 +368,19 @@ for i in range(6):
  box(metal,x,y+.04,11.36,.572,.046,.029)
  box(black,x,y+.085,11.357,.482,.04,.016)
  plate(x-.127,y-.065,11.357,.187,.079,(i%3*340,256+i//3*160,340,160),0)
- rod(gold,x+.187,y-.132,11.371,.035,.082)
+ for depth,r,m in [(.373,.041,metal),(.384,.034,black),(.397,.025,gold)]:
+  pipe(m,[(x+.187,y-.069,11+depth-.022),(x+.187,y-.069,11+depth)],r,20)
+ box(black,x+.187,y-.062,11.398,.006,.021,.003)
+ box(slate,x,y-.151,11.353,.544,.006,.012)
 box(cedar,4.56,2.086,11.22,2.071,1.06,.087)
+for h in [1.589,2.588]:box(metal,4.56,h,11.272,2.084,.043,.047)
 for i in range(3):
- plate(3.944+i*.615,2.286,11.266,.578,.398,((i%2)*512,576+224*(i//2),512,224),0)
- box(ivory,3.944+i*.615,1.86,11.268,.57,.458,.01)
- for k in range(6):box(slate,3.941+i*.615,2.006-.048*k,11.278,.389,.012,.005)
+ x=3.944+i*.615
+ plate(x,2.315,11.268,.578,.4,((i%2)*512,576+224*(i//2),512,224),0)
+ label(x,1.868,11.269,.57,.419,(i*672,0,672,512))
+ for q in [-1,1]:
+  for h in [2.49,2.052]:
+   pipe(rust,[(x+q*.255,h,11.265),(x+q*.255,h,11.285)],.012,8)
 for z in [9.286,10.069,10.831]:plant(3.31,.036,z,.19,.768)
 box(tiles,4.576,2.103,10.088,2.111,4.2,2.16)
 for j in range(3):plant(3.82+j*.553,.038,11.603,.18,.46+j*.116)
@@ -302,6 +396,10 @@ for z in [-3.479,-3.758]:
 rod(teal,1.563,2.503,-3.626,.128,.239,18)
 pipe(teal,[(1.561,2.614,-3.671),(1.561,2.799,-3.951),(1.561,2.841,-3.988)],.029)
 ring(gold,1.561,2.78,-3.616,.115,.014,16)
+for h in [2.536,2.715]:
+ pipe(metal,[(1.563+.128*cos(a*pi/12),h,-3.626+.128*sin(a*pi/12)) for a in range(24)],.004,5,True)
+rod(black,1.563,2.742,-3.626,.076,.004,24)
+pipe(gold,[(1.561,2.83,-3.975),(1.561,2.858,-4.014)],.046,16)
 # Exterior service run with aged copper collars and a wall box.
 for j in range(3):
  x=1.25+j*.117
@@ -315,7 +413,11 @@ box(teal,2.104,2.789,-3.101,1.646,.577,.082)
 box(ivory,2.104,3.083,-3.101,1.65,.031,.099)
 for k in range(10):box(slate,1.39+k*.155,2.82,-3.054,.063,.245,.014)
 assembly('Roofscape')
-box(slate,4.402,5.512,-.61,6.99,.181,15.73)
+# Shared skylight well above the tallest bookcase in 203.
+for l,r,b,f in [(0.907,5.54,-8.475,7.255),(7.21,7.897,-8.475,7.255),(5.54,7.21,-8.475,-7.96),(5.54,7.21,-6.58,7.255)]:
+ box(slate,(l+r)/2,5.512,(b+f)/2,r-l,0.181,f-b)
+for x in [5.5,7.25]:box(metal,x,5.62,-7.27,.082,.09,1.54,.009)
+for z in [-8,-6.54]:box(metal,6.375,5.62,z,1.72,.09,.082,.009)
 box(metal,1.034,5.393,-.61,.136,.155,15.743)
 for z in [5.41,.58,-4.69]:
  box(teal,2.102,5.332,z,1.181,.108,.241)

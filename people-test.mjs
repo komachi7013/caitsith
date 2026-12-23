@@ -37,7 +37,7 @@ await page.route("**/main.js*", async (route) => {
     ),
   });
 });
-await page.goto("http://127.0.0.1:5174");
+await page.goto(process.env.GAME_URL || "http://127.0.0.1:5174");
 await page.waitForFunction(
   () => !document.querySelector("#demo").disabled,
   undefined,

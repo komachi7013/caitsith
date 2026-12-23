@@ -37,6 +37,8 @@ def crate(x,z):
  box(wood,x,.296,z,.137,.594,.747)
  box(ceramic,x-.196,.33,z+.372,.211,.122,.004)
  for j in range(14):box(black,x-.257+j*.009,.33,z+.375,.002+(j%3)*.001,.086,.003)
+exec((here/'shopfront.py').read_text())
+
 def shop(i,s,z):
  # local depth measured from the open counter towards the kitchen
  def b(m,x,y,t,w,h,d,r=0):box(m,s*(4.86+x),y,z+t,w,h,d,r)
@@ -58,18 +60,25 @@ def shop(i,s,z):
  b(wood,.34,1.04,0,.99,.105,3.26,.016)
  b(steel,1.85,.59,0,.61,1,4.35)
  for y in [1.29,1.75,2.21]:
-  b(wood,2,y,0,.42,.067,4.27)
-  b(warm,1.98,y-.05,0,.024,.022,4.1)
+  kitchen=i in [0,1,4]
+  shelf=not kitchen or y==1.29
+  if shelf:
+   b(wood,2,y,0,.42,.067,4.27)
+   b(warm,1.98,y-.05,0,.024,.022,4.1)
   for k in range(16):
    x=s*6.78;t=z-1.96+.26*k;h=random.uniform(.17,.26);m=random.choice([sake,amber,ceramic])
+   if not shelf or (kitchen and 1<k<14) or (i in [3,6] and y!=1.29) or (i in [2,5] and y==1.29):continue
    cyl(m,x,y+.036+h/2,t,.054,h,7);cyl(m,x,y+.064+h,t,.022,.072,7)
    cyl(ceramic if k%3 else red,x,y+.117,t,.055,.079,7)
+   decal(printstock,x-s*.056,y+.117,t,.071,.076,((k+i)%8*256,1536,256,256),-s)
+   cyl(brass,x,y+.099+h,t,.023,.02,7)
  for j in ([] if i in [1,4] else range(-1,2)):
   t=z+j*.93; x=s*4.48
   cyl(steel,x,.35,t,.033,.65);cyl(black,x,.16,t,.17,.052)
   cyl(cloth,x,.707,t,.211,.081,20)
-  cyl(ceramic,s*5.045,1.126,t,.127,.069)
-  for u in [-.016,.016]:b(brass,.22,1.165,j*.93+u,.29,.008,.008)
+  if i not in [0,5]:cyl(ceramic,s*5.045,1.126,t,.127,.069)
+  if i==2:
+   for u in [-.016,.016]:b(brass,.22,1.274,j*.93+u,.364,.008,.008)
   cyl(black,s*5.25,2.52,t,.008,.6)
   cyl(brass,s*5.25,2.24,t,.18,.128);cyl(warm,s*5.25,2.17,t,.149,.027)
  b(wood,-.12,2.64,0,.23,.12,5.31)
@@ -77,9 +86,15 @@ def shop(i,s,z):
  b(cloth,-.98,2.68,0,.084,.259,5.4)
  b(neon,-1.029,2.738,0,.026,.022,5.37)
  for j in ([-2.14,2.14] if i%2 else [-2.21,-1.65,1.65,2.21]):
-  lantern(s*4.08,2.106,z+j,neon if i%2==0 else warm,.13 if i in [3,6] else .177)
+  lampion(i,s,s*4.08,2.106,z+j,.143 if i in [3,6] else .18)
  b(dark,-.29,3.32,0,.59,1.02,4.46,.023)
  decal(sign,4.265*s,3.32,z,4.36,.95,(i%2*1024,i//2*256,1024,256),-s)
+ # Fascia extrusions, fixings and enamel seams.
+ for q in [-1,1]:
+  b(brass,-.602,3.32+.482*q,0,.035,.026,4.42)
+  b(steel,-.6,3.32,2.194*q,.031,.962,.031)
+  for h in [2.9,3.74]:
+   pipe(steel,[(4.244*s,h,z+2.14*q),(4.27*s,h,z+2.14*q)],.022,8)
  # projecting light boxes with steel hanging brackets
  y=3.63+i%3*.38
  b(black,-1.39,y,2.28,.979,2.48,.225,.029)
@@ -117,24 +132,19 @@ def shop(i,s,z):
    cyl(ceramic,s*4.91,1.166,z+j*.86,.055,.145)
    cyl(black,s*4.91,1.24,z+j*.86,.048,.005)
  else:
-  for k in range(6):
-   b(cloth,-.184,2.18,-1.29+k*.516,.047,.71-(k%2)*.033,.501)
-   b(ceramic,-.212,1.9,-1.29+k*.516,.008,.022,.493)
-   for r in [.137,.104]:
-    pipe(ceramic,[(s*4.648,2.161+r*sin(j*pi/12),z-1.29+k*.516+r*cos(j*pi/12)) for j in range(24)],.008,5,True)
+  curtains(i,s,z,b)
   # open charcoal grill / stockpot with stacked bowls
   if i in [1,4]:
    b(steel,-.76,.56,-.56,.66,.93,1.76,.018)
    b(black,-.76,1.04,-.56,.71,.08,1.81)
-   for j in range(22):b(ruby if j%3 else black,-.76,1.082,-1.32+j*.044,.48,.022,.029)
-   for j in range(8):
-    b(paper,-.82,1.111,-1.29+j*.12,.68,.018,.018)
-    for k in range(4):b(brass,-.94+k*.105,1.142,-1.29+j*.12,.092,.064,.077,.017)
+   grille(i,s,z,b)
    cyl(steel,s*4.1,1.272,z+.055,.257,.4,24);cyl(dark,s*4.1,1.471,z+.055,.226,.018,24)
    for j in range(5):b(dark,-1.098,.35+.049*j,-.83,.015,.017,.69)
   else:
    for q in [-1,1]:
     for j in range(7):cyl(ceramic,s*4.979,1.129+j*.042,z+q*1.265,.14,.033)
+ counter(i,s,z,b)
+ backbar(i,s,z,b)
  for floor in range(int((H-3.8)/2.7)):
   h=4.98+floor*2.7
   b(dark,-.19,h,0,.18,1.76,4.75)
@@ -191,7 +201,7 @@ for s in [-1,1]:
  for i in range(22):box(wall,s*2.19,.042,32.26+i*.5,.441,.084,.491)
  for j in range(5):
   pipe(dark,[(s*2.09,3.67+j*.11,z) for z in [32,36,40,43]],.023)
-for x,z in [(1.49,39.62),(1.55,38.85),(-1.51,35.37)]:crate(x,z)
+# Service court deliveries are linked in Details.glb.
 for k in range(6):pipe(dark,[(x*.24,5+.029*x*x+k*.08,36+k*.25+.07*x) for x in range(-10,11)],.015)
 emit()
 bpy.ops.wm.save_as_mainfile(filepath=str(here/'Yokocho.blend'))

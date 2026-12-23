@@ -27,6 +27,8 @@
           </button>
         </div>
         <button id="fresh" hidden>シナリオを最初から</button>
+        <button id="titleBook" disabled>旅の手帳</button>
+        <button id="wander" hidden>自由探索</button>
         <div id="loading" role="status">路地裏を読み込み中…</div>
       </div>
       <div id="offline" role="status"></div>
@@ -37,16 +39,16 @@
       <button id="action" data-code="KeyE">調べる</button>
       <button id="meow" data-code="KeyQ">鳴く</button>
       <button id="sniff" data-code="KeyF">匂い</button>
+      <button id="listen" data-code="KeyT">聴く</button>
+      <button id="dark" data-code="KeyY" aria-pressed="false">暗視</button>
       <button id="nap" data-code="KeyZ">眠る</button>
     </div>
     <div id="chapterName" aria-live="polite"></div>
+    <div id="recollection" aria-live="polite"></div>
     <div id="finale" hidden>
-      <small>CAITSITH　／　終幕</small>
-      <h2>街の外、最初の朝</h2>
-      <p>
-        朝露がひげをくすぐる。隣でスミが、小さくあくびをした。<br />遠く、始発の音が草の波に消えていく。
-      </p>
-      <button id="roam">草原を散歩する</button>
+      <div id="endingPaper" aria-live="polite"></div>
+      <button id="endBook">旅の手帳</button
+      ><button id="roam">草原を散歩する</button>
       <button id="return">タイトルへ</button>
     </div>
     <header>
@@ -66,6 +68,15 @@
       <b>CAITSITH</b><span>雨上がりの路地裏</span>
     </header>
     <nav>
+      <button id="paw" title="猫のようす (C)" aria-label="猫のようす">
+        <svg viewBox="0 0 40 40" style="fill: currentColor; stroke: none">
+          <ellipse cx="6" cy="16" rx="4" ry="6" />
+          <ellipse cx="15" cy="9" rx="4" ry="6" />
+          <ellipse cx="26" cy="9" rx="4" ry="6" />
+          <ellipse cx="34" cy="16" rx="4" ry="6" />
+          <path d="M9 27 Q20 7 31 27 Q37 40 22 35 Q20 34 17 35 Q2 40 9 27" />
+        </svg>
+      </button>
       <button
         id="music"
         title="BGMを止める (N)"
@@ -83,11 +94,11 @@
         id="sound"
         title="環境音と効果音を切り替え (M)"
         aria-label="環境音と効果音"
-        aria-pressed="false"
+        aria-pressed="true"
       >
         <svg>
           <path d="M3 9h4l5-4v14l-5-4H3z" />
-          <path id="wave" d="M16 10l5 5m0-5-5 5" />
+          <path id="wave" d="M16 8Q20 12 16 16M19 5Q25 12 19 19" />
         </svg>
       </button>
       <button id="view" title="視点切替 (V)" aria-label="視点切替">
@@ -109,36 +120,80 @@
       <small id="tag">目標</small>
       <div id="goal">室外機を伝って屋上へ</div>
     </footer>
+    <div id="trace" role="status" hidden><i aria-hidden="true"></i><span></span></div>
     <div id="notice">路地裏を読み込み中…</div>
+    <div id="bookAward" role="status"></div>
     <div id="hint"></div>
+    <button id="side" hidden><span></span><kbd>P</kbd></button>
+    <div id="melody" hidden>
+      <span id="sequence"></span><button data-note="1">1</button
+      ><button data-note="2">2</button><button data-note="3">3</button
+      ><button id="again">聴く</button><button id="stopTune">戻る</button>
+    </div>
+    <button id="pickBell" hidden><span>鈴を拾う</span> <kbd>X</kbd></button>
     <dialog>
       <button id="close" aria-label="閉じる">×</button><small>CAITSITH</small>
-      <h2>操作方法</h2>
-      <p id="touchHelp">
-        左のスティックで移動。大きく倒すと走ります。画面をなぞって視点を変え、進みたい方向に倒しながら「跳ぶ」をタップ。近くの相手や家具には「調べる」で触れ合えます。
-      </p>
-      <section>
-        移動 ／ 走る<strong>W A S D　／　Shift</strong> カメラ<strong
-          >ドラッグ・方向キー</strong
-        >
-        ズーム<strong>ホイール</strong>ジャンプ ／ 忍び足<strong
-          >Space　／　Ctrl</strong
-        >
-        調べる・遊ぶ<strong>E</strong> 鳴く ／ 匂いを嗅ぐ<strong
-          >Q　／　F</strong
-        >
-        眠る・起きる<strong>Z</strong> 視点切替<strong>V</strong> BGM ／
-        環境音・効果音<strong>N　／　M</strong>
-        アパートの窓へ（体験版）<strong>B</strong>最初の場所に戻る<strong
-          >R</strong
-        >
-      </section>
-      <h3>毛色と模様</h3>
-      <div id="coats"></div>
-      <p id="condition"></p>
-      <div class="menuActions">
-        <button id="backTitle">タイトルへ</button
-        ><button id="retry">出発地点へ</button>
+      <div id="bookPanel" hidden>
+        <h2>旅の手帳</h2>
+        <div id="bookTabs"></div>
+        <p id="bookNote"></p>
+        <div id="bookBody"></div>
+      </div>
+      <div id="lifePanel" hidden>
+        <h2>猫のようす <button id="bookLink">旅の手帳</button></h2>
+        <p id="condition"></p>
+        <div class="lifeColumns">
+          <div>
+            <h3>からだ</h3>
+            <div id="vitals"></div>
+          </div>
+          <div>
+            <h3>仲間と人の信頼</h3>
+            <div id="bonds"></div>
+          </div>
+        </div>
+        <p id="restPlace"></p>
+        <div id="careButtons">
+          <button id="slowBlink" hidden>まばたき</button>
+          <button id="careAction">毛づくろい</button
+          ><button id="restAction">眠る</button>
+        </div>
+      </div>
+      <div id="guidePanel">
+        <h2>操作方法</h2>
+        <p>
+          肉球ボタンで猫のようすを確認。青い器のそばで食事、仲間のそばでひと休み。
+        </p>
+        <p>匂い（F）で気配を追い、聴く（T）で鈴や返事の方向を探せます。暗視（Y）はもう一度押すと解除します。</p>
+        <p id="touchHelp">
+          左のスティックで移動。外周まで倒すとダッシュします。画面をなぞって視点を変え、進みたい方向に倒しながら「跳ぶ」をタップ。近くの相手や家具には「調べる」で触れ合えます。
+        </p>
+        <section>
+          寄り道 ／ 自由探索の行き先<strong>P ／ L</strong>旅の手帳 ／
+          鈴を拾う<strong>J ／ X</strong>猫のようす ／ 毛づくろい<strong
+            >C ／ G</strong
+          >移動 ／ 走る<strong>W A S D　／　左Shift ＋ 移動</strong>
+          カメラ<strong>ドラッグ・方向キー</strong>
+          ズーム<strong>ホイール</strong>ジャンプ ／ 忍び足<strong
+            >Space　／　Ctrl</strong
+          >
+          調べる・遊ぶ<strong>E</strong> 鳴く ／ 匂いを嗅ぐ<strong
+            >Q　／　F</strong
+          >
+          耳を澄ます ／ 暗視切替<strong>T　／　Y</strong>
+          眠る・起きる<strong>Z</strong> 視点切替<strong>V</strong> BGM ／
+          環境音・効果音<strong>N　／　M</strong>
+          アパートの窓へ（体験版）<strong>B</strong>最初の場所に戻る<strong
+            >R</strong
+          >
+        </section>
+        <h3>毛色と模様</h3>
+        <div id="coats"></div>
+
+        <div class="menuActions">
+          <button id="backTitle">タイトルへ</button
+          ><button id="retry">出発地点へ</button>
+        </div>
       </div>
       <button id="resume">ゲームに戻る</button>
     </dialog>

@@ -37,7 +37,7 @@ await page.route("**/main.js*", async (route) => {
     ),
   });
 });
-await page.goto("http://127.0.0.1:5174");
+await page.goto(process.env.GAME_URL || "http://127.0.0.1:5174");
 await page.waitForFunction(
   () => !document.querySelector("#demo").disabled,
   undefined,
@@ -95,13 +95,14 @@ async function stats(name, n) {
   const data = await page.evaluate(() => {
     const { hero, others, streetCats } = play;
     const nose = (c) => {
-      let o;
-      c.root.traverse((x) => {
-        if (x.name.startsWith("Nasal")) o = x;
-      });
-      const point = o.position.clone().set(0, 0.465, -0.569);
-      o.applyBoneTransform(207, point);
-      return o.localToWorld(point);
+      // Sample the tip of the nose leather, not the smaller nostril rims.
+      const o = c.root.getObjectsByProperty("isSkinnedMesh", true)
+        .find((mesh) => /^Nasal(?!Rim)/.test(mesh.name));
+      const pos = o.geometry.attributes.position;
+      let tip = 0;
+      for (let i = 1; i < pos.count; i++)
+        if (pos.getZ(i) < pos.getZ(tip)) tip = i;
+      return o.localToWorld(o.getVertexPosition(tip, o.position.clone()));
     };
     return [
       document.querySelector("#hint").innerText,
@@ -126,9 +127,23 @@ await key("e");
 await stats("blink", 115);
 assert.ok((await stats("leap", 103))[4][0] < 1.97);
 assert.ok((await stats("land", 129))[4][1] < 0.02);
+const heroPosition = () => page.evaluate(() => play.sim.p.toArray());
+const beforeGreeting = await heroPosition();
 await key("e");
 assert.ok((await stats("kiss", 136))[4][3] < 0.092);
+assert.ok(
+  Math.hypot(...(await heroPosition()).map((v, i) => v - beforeGreeting[i])) <
+    0.005,
+);
 await tick(108);
+// A second greeting in the same chapter awards no extra trust. A separate
+// slow blink from the care menu takes Hachi from 25 to 45.
+assert.match(await page.locator("#hint").innerText(), /鼻であいさつ/);
+await key("c");
+assert.ok(await page.locator("#slowBlink").isVisible());
+await page.evaluate(() => document.querySelector("#slowBlink").click());
+await tick(184);
+assert.match(await page.locator("#hint").innerText(), /頬/);
 await key("e");
 assert.match((await stats("rub", 146))[1], /頬/);
 await key("r");
@@ -141,5 +156,32 @@ await view(0.66, 0.01, 0.41, -1.43, -0.29);
 await stats("fly", 25);
 await tick(520);
 assert.ok((await stats("roofcat", 12))[2][1] > 4.4);
+// Simulate converging paths at the edge shared by the kitten and tom.
+await key("r");
+const distances = await page.evaluate(() => {
+  const { sim, others } = play;
+  const [, tom, kit] = others.map((c) => c.root);
+  tom.position.set(-0.05, 0.007, 1.22);
+  kit.position.copy(tom.position);
+  window.tick(1);
+  const between = tom.position.distanceTo(kit.position);
+  // Descend directly over the larger cat, then turn to face it.
+  sim.p.copy(tom.position);
+  sim.p.y = 0.95;
+  let min = Infinity;
+  for (let i = 0; i < 72; i++) {
+    window.tick(1);
+    for (const c of [tom, kit])
+      if (Math.abs(sim.p.y - c.position.y) < 0.21)
+        min = Math.min(min, c.position.distanceTo(sim.p));
+  }
+  return { between, min };
+});
+console.log("cat separation", distances);
+assert.ok(
+  distances.between > 0.4 &&
+    Number.isFinite(distances.min) &&
+    distances.min > 0.39,
+);
 assert.deepEqual(errors, []);
 await browser.close();

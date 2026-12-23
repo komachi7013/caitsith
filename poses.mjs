@@ -18,6 +18,9 @@ try {
     cat.root.traverse((n) => {
       if (n.isBone) bones.push(n);
     });
+    const folds = cat.root.getObjectsByProperty("isMesh", true)
+      .filter((o) => /^(Upper|Lower)Fold/.test(o.name));
+    if (folds.length !== 4) throw Error("Missing eyelid meshes");
     const clips = [],
       dt = 1 / 90;
     for (let i = 0; i < 540; i++) {
@@ -41,6 +44,10 @@ try {
       if (i % 3 === 0)
         clips.push({
           height: sim.p.y - 0.006,
+          lids: Object.fromEntries(folds.map((o) => [
+            o.name, Object.fromEntries(Object.entries(o.morphTargetDictionary)
+              .map(([name, i]) => [name, o.morphTargetInfluences[i]])),
+          ])),
           matrices: bones.map((b) =>
             b.matrixWorld.toArray().map((x) => +x.toFixed(7)),
           ),

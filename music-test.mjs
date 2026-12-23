@@ -8,7 +8,7 @@ try {
   for (const url of [
     new URL("./Caitsith.html", import.meta.url).href,
     new URL("./dist/index.html", import.meta.url).href,
-    "http://127.0.0.1:5174",
+    process.env.GAME_URL || "http://127.0.0.1:5174",
   ]) {
     const page = await browser.newPage({
       viewport: { width: 980, height: 630 },
@@ -65,7 +65,7 @@ try {
       ),
       true,
     );
-    await page.keyboard.press("m");
+    await page.keyboard.press("q");
     await page.keyboard.press("n");
     assert.ok(
       await page.evaluate(
@@ -75,8 +75,8 @@ try {
             "true",
       ),
     );
-    await page.keyboard.press("q");
     await page.keyboard.press("m");
+    await page.keyboard.press("q");
     await page.click("#music");
     await page.waitForFunction(() => !track.paused && track.currentTime > 0.55);
     assert.ok(

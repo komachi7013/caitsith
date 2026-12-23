@@ -52,6 +52,10 @@ export function busker(button) {
     source.loopEnd = Math.min(96, s.buffer.duration);
     level.gain.value = 0;
     source.connect(level).connect(master);
+    source.onended = () => {
+      source.disconnect();
+      level.disconnect();
+    };
     source.start(now, beat % 96);
     Object.assign(s, { source, level, origin: now - beat });
   }
@@ -102,11 +106,20 @@ export function busker(button) {
       let fallback = 0;
       for (const s of stems) {
         const amount = r[s.name];
-        if (amount > 0 && !s.loading) {
+        if (amount > 0) s.lastAudible = ctx.currentTime;
+        if (!amount && s.buffer && !s.source && ctx.currentTime - s.lastAudible > 12) {
+          s.buffer = null;
+          s.loading = false;
+        }
+        if (amount > 0 && !s.loading && !(ctx.currentTime < s.retryAt)) {
           s.loading = true;
           decode(s.url)
             .then((b) => (s.buffer = b))
-            .catch((e) => console.warn(s.name, e));
+            .catch((e) => {
+              s.retryAt = ctx.currentTime + 5;
+              s.loading = false;
+              console.warn(s.name, e);
+            });
         }
         if (!s.buffer) {
           fallback += amount;

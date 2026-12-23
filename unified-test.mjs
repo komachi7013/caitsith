@@ -40,8 +40,10 @@ try {
       requests.some((url) => /\/local-.*\.js$/.test(url)),
       file,
     );
-    if (file) assert.ok(!requests.some((url) => url.startsWith("http")));
-    else {
+    if (file) {
+      assert.ok(!requests.some((url) => url.startsWith("http")));
+      assert.ok(!requests.some((url) => url.startsWith("file:///assets/")));
+    } else {
       await p.waitForFunction(() =>
         document.querySelector("#offline").textContent.includes("できます"),
       );

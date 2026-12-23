@@ -1,3 +1,4 @@
+import { alleyLength } from "../street/housing-layout.js";
 import * as T from "three";
 const smooth = T.MathUtils.smoothstep;
 const lerp = T.MathUtils.lerp;
@@ -39,7 +40,15 @@ function dome(scene) {
  float cloudband=noise(uv*vec2(1.3,3.8))*.31+cloud*.69;
  sky=mix(sky,vec3(.99,.65,.46)*(.82+.28*cloudband),smoothstep(.4,.71,cloudband)*smoothstep(.0,.16,h)*dawn*.67);
  sky+=vec3(1.,.613,.258)*(.98*exp(-sun*6.4)+.68*exp(-sun*16.))*dawn;
- sky+=vec3(4.,3.7,2.6)*(1.-smoothstep(.032,.034,sun))*dawn;
+ // Horizontal wisps catch the sun above the distant ridge.
+ if(dawn>.001){
+   float mist=noise(vec2(r.x*8.+elapsed*.011,r.y*96.+cloud*.86));
+   float haze=smoothstep(.42,.83,mist)*exp(-abs(h-.108)*9.);
+   float warmth=exp(-sun*4.9);
+   sky=mix(sky,vec3(1.48,.755,.426)*(.68+warmth),dawn*haze*.34);
+   sky+=vec3(1.,.482,.151)*exp(-sun*29.)*(1.46-.65*haze)*dawn;
+   sky+=vec3(4.,3.7,2.6)*(1.-smoothstep(.028,.031,sun))*(1.-haze*.38)*dawn;
+ }
  float wisps=noise(uv*3.8)*.15+cloudband;
  sky+=sunset*vec3(.58,.231,.152)*smoothstep(.44,.83,wisps)*exp(-1.65*h);
  vec3 rainSky=mix(vec3(.021,.029,.059),vec3(.136,.15,.215),wisps*.76);
@@ -59,7 +68,8 @@ function dome(scene) {
 // Hours after midnight, continuing past 24. Route milestones, never wall-clock time.
 export function routeHour(stage, p) {
   if (stage < 0) return 24;
-  if (stage <= 1) return 18 + 2 * smooth(54.3 - p.z, 0, 8.3);
+  if (stage <= 1)
+    return 18 + 2 * smooth(54.3 + alleyLength - p.z, 0, 8.3 + alleyLength);
   if (stage <= 6) return 20 + 3 * smooth(46 - p.z, 0, 18.75);
   if (stage === 7) return 23 + 0.92 * smooth(27 - p.z, 0, 32);
   if (stage === 8) return 24 + 0.38 * smooth(p.x, 3.4, 5.85);
@@ -75,13 +85,9 @@ export function atmosphere(street, outer) {
     hemi: scene.children.find((o) => o.isHemisphereLight),
     key: scene.children.find((o) => o.isDirectionalLight),
   }));
-  const beacon = outer.getObjectByName("Relay_Air_traffic")?.material;
   const signs = new Map();
-  for (const root of [
-    street.getObjectByName("TsukimiYokocho"),
-    street.getObjectByName("Asanagi"),
-    outer.getObjectByName("Skyline"),
-  ]) {
+  function register(root) {
+    const beacon = root?.getObjectByName("Relay_Air_traffic")?.material;
     root?.traverse((o) => {
       if (
         !o.isMesh ||
@@ -94,12 +100,16 @@ export function atmosphere(street, outer) {
       signs.set(o.material, o.material.emissiveIntensity);
     });
   }
+  register(street.getObjectByName("TsukimiYokocho"));
   let hours = 18,
     highest = 18,
     dawn = 0,
     elapsed = 0;
   function reset(stage, p, saved = 18) {
-    highest = hours = stage < 0 ? 24 : Math.max(saved, routeHour(stage, p));
+    highest = stage < 0 ? 24 : Math.max(saved, routeHour(stage, p));
+    // The dry checkpoint is just beyond the pipe. Ease into its lighting
+    // from the hour saved on the last coupling.
+    hours = stage === 16 && saved >= 27 ? saved : highest;
     dawn = stage >= 18 ? null : 0;
   }
   function step(stage, p, dt) {
@@ -130,6 +140,9 @@ export function atmosphere(street, outer) {
     u.sunset.value = sunset;
     u.storm.value = storm;
     u.dawn.value = dawn;
+    // Share the same light cue when the cats change scene at the rooftops.
+    street.userData.catLight = outer.userData.catLight =
+      stage < 0 ? 0 : Math.max(sunset, dawn);
     if (stage < 0) {
       scene.fog.color.set(0x253476);
       scene.fog.density = 0.043;
@@ -169,8 +182,20 @@ export function atmosphere(street, outer) {
     }
     const strength = stage < 0 ? 1 : (0.47 + 0.53 * night) * (1 - 0.67 * dawn);
     for (const [m, base] of signs) m.emissiveIntensity = base * strength;
+    // Blend across the apartment window, keeping the two roof scenes identical.
+    const room = away ? 0 : smooth(p.x,2.53,3.85)*smooth(p.y,2.16,2.55)
+      *(1-smooth(p.y,3.95,4.42))*smooth(-p.z,2.35,3.48)*(1-smooth(-p.z,7.75,8.58));
+    scene.userData.roomLight = room;
+    scene.userData.stormLight = stage < 0 ? 0 : storm;
+    scene.userData.sunsetLight = stage < 0 ? 0 : sunset;
+    if(stage>=0){
+      // Let local lamps dominate sheltered surfaces and keep night shadows cool.
+      hemi.intensity *= (1-.16*room)*(1-.10*night*(1-dawn));
+      hemi.groundColor.lerp(color.set(0xc39372),room).lerp(color.set(0xd49b68),dawn);
+      key.intensity *= (1-.83*room)*(1-.13*storm);
+    }
     scene.userData.hours = hours;
     return hours;
   }
-  return { reset, step };
+  return { reset, step, register };
 }

@@ -1,12 +1,14 @@
+import { indoorPots } from "../journey/botany.js";
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "../model-loader.js";
 import url from "./Apartment.glb?url";
 
 export async function loadRoom(scene, solid, light, glow) {
-  const room = (await new GLTFLoader().loadAsync(url)).scene;
-  scene.add(room);
-  const cup = room.getObjectByName("TeaCup");
-  const start = cup.position.clone();
+  // Physics and saved cup state exist before the furniture is requested.
+  const cup = new T.Group();
+  cup.name = "TeaCup";
+  const start = new T.Vector3(5.12, 2.9313, -4.578);
+  let hourHand, minuteHand, furniture;
   const scars = new T.Group();
   scene.add(scars);
   const thread = new T.MeshStandardMaterial({ color: 0xbaac80 });
@@ -50,13 +52,29 @@ export async function loadRoom(scene, solid, light, glow) {
   pendant.shadow.camera.far = 5;
   pendant.shadow.autoUpdate = false;
   pendant.shadow.needsUpdate = true;
-  room.traverse((obj) => {
-    if (!obj.isMesh) return;
-    obj.castShadow =
-      !obj.name.startsWith("Mug") && !obj.name.startsWith("Lamps");
-    obj.receiveShadow = true;
-    if (obj.material.map) obj.material.map.anisotropy = 4;
-  });
+  async function load(finish) {
+    const room = (await new GLTFLoader().loadAsync(url)).scene;
+    indoorPots(room);
+    const source = room.getObjectByName("TeaCup");
+    if (cup.position.equals(start)) cup.position.copy(source.position);
+    start.copy(source.position);
+    cup.add(...source.children.slice());
+    source.parent.add(cup);
+    source.removeFromParent();
+    hourHand = room.getObjectByName("HourHand");
+    minuteHand = room.getObjectByName("MinuteHand");
+    room.traverse((obj) => {
+      if (!obj.isMesh) return;
+      obj.castShadow =
+        !obj.name.startsWith("Mug") && !obj.name.startsWith("Lamps");
+      obj.receiveShadow = true;
+      if (obj.material.map) obj.material.map.anisotropy = 4;
+    });
+    finish(room);
+    furniture = room;
+    scene.add(room);
+    pendant.shadow.needsUpdate = true;
+  }
   scene.add(pendant, pendant.target);
   light(5.21, 4.64, -5.55, 0xffbd8a, 2.5, 4.6);
   light(3.45, 3.64, -6.5, 0xffa34b, 2.35, 2.7);
@@ -93,5 +111,20 @@ export async function loadRoom(scene, solid, light, glow) {
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(5.32, 2.508, -5.605);
   scene.add(floor);
-  return { cup, reset, scars };
+  function setTime(hours) {
+    if (!hourHand) return;
+    // Clock faces -Z, so positive rotation about Z runs clockwise.
+    hourHand.rotation.z = ((hours % 12) * Math.PI) / 6;
+    minuteHand.rotation.z = (hours % 1) * Math.PI * 2;
+  }
+  // Beyond the market the facade hides 203, but its furniture was still
+  // submitted in both the main view and wet road reflection. Keep the
+  // light slots, collision proxies and state of the cup independent.
+  function setView(eye, player) {
+    if (!furniture) return;
+    const visible = Math.min(eye.z, player.z) < 30;
+    if (visible && !furniture.visible) pendant.shadow.needsUpdate = true;
+    furniture.visible = floor.visible = visible;
+  }
+  return { cup, reset, scars, setTime, load, setView };
 }

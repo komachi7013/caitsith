@@ -18,7 +18,9 @@ try {
       body: '<button><i class="off"></i></button>',
     }),
   );
-  await page.goto("http://127.0.0.1:5174/listen-test");
+  await page.goto(
+    (process.env.GAME_URL || "http://127.0.0.1:5174") + "/listen-test",
+  );
   const result = await page.evaluate(async () => {
     const { busker } = await import("/music/busker.js");
     const { region, landscape } = await import("/music/landscape.js");
@@ -90,7 +92,11 @@ try {
         r,
         p,
         0.24 * Math.sin(t),
-        { trainSpeed: t > 40 && t < 44 ? 4 : 0, trainZ: -40 + 4 * (t - 40) },
+        {
+          search: { pass: t > 32 && t < 34 ? (t - 32) / 2 : 0 },
+          trainSpeed: t > 40 && t < 44 ? 4 : 0,
+          trainZ: -40 + 4 * (t - 40),
+        },
         true,
         false,
       );

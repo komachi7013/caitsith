@@ -1,6 +1,7 @@
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "../model-loader.js";
 import url from "./Skyline.glb?url";
+import { deckHeight, fireEscape } from "./roof-run.js";
 import roofs from "./roofs.json";
 export const shift = roofs[0].front + 8.7;
 export const roofIndex = (z) =>
@@ -8,9 +9,19 @@ export const roofIndex = (z) =>
     0,
     roofs.findLastIndex((r) => z <= r.front + 0.01),
   );
-const { scene: skyline } = await new GLTFLoader().loadAsync(url);
+const skyline = new T.Group();
+let distant, beacon;
 skyline.name = "Skyline";
-skyline.traverse((o) => {
+export async function loadSkyline(finish) {
+  const { scene: roofs } = await new GLTFLoader().loadAsync(url);
+  roofs.traverse(configure);
+  beacon = roofs.getObjectByName("Relay_Air_traffic")?.material;
+  finish(roofs);
+  skyline.add(roofs);
+  distant.add(roofs.clone());
+  return roofs;
+}
+function configure(o) {
   if (!o.isMesh) return;
   const m = o.material;
   if (m.map) m.map.anisotropy = 4;
@@ -45,9 +56,10 @@ skyline.traverse((o) => {
     };
   }
   if (m.name === "Weathered enamel") m.side = T.DoubleSide;
-});
+}
 export function distantCity(block) {
-  const distant = skyline.clone();
+  distant = new T.Group();
+  distant.name = "Skyline";
   distant.position.z = -shift;
   block.add(distant);
   return distant;
@@ -57,7 +69,8 @@ export function city(scene, hit, halo) {
   for (const [i, r] of roofs.entries()) {
     const { x, y, w, front, edge } = r,
       z = (front + edge) / 2;
-    hit(x, y - 5, z, w, 10, front - edge);
+    const roof = hit(x, y - 5, z, w, 10, front - edge);
+    if (r.steps) roof.tread = true;
     for (const s of [-1, 1]) {
       hit(x + s * (w / 2 - 0.09), y + 1, z, 0.18, 3, front - edge).cameraPass =
         true;
@@ -86,7 +99,7 @@ export function city(scene, hit, halo) {
     [5, 2.69, -0.39, 1.45, 1.2, 1.54],
     [2, 3.41, -0.2, 2.99, 4.49, 3.73],
     [4, -3.51, -0.33, 2.99, 4.49, 3.73],
-    [4, -3.44, 0, 3.55, 1.38, 0.21],
+    [4, -3.44, 1.12, 3.55, 1.38, 0.21],
     [5, -2.64, 0, 0.81, 0.53, 3.74],
     [1, 2.81, 0.18, 1.06, 5, 1.12],
     [3, -2.86, 0.18, 1.06, 5, 1.12],
@@ -104,9 +117,24 @@ export function city(scene, hit, halo) {
     );
     skyline.add(contact);
   }
-  for (let i = 0; i < 9; i++)
-    hit(0, 1.04 - i * 0.485, 12.77 - i * 0.72, 4.95, 6, 0.74);
-  for (const s of [-1, 1]) hit(s * 2.31, 2, 10, 0.13, 9, 7).cameraPass = true;
+  // Blender and the collision surfaces use the same landing and riser count.
+  const { edge, y: height, foot } = roofs.at(-1);
+  // The capsule spans more than one tread. Join the two landings with
+  // a continuous support plane and place individual paws on the steps.
+  const run = fireEscape.end - fireEscape.start;
+  const slope = -Math.atan2(height, run);
+  const flight = hit(
+    0,
+    height / 2 - 0.05 * Math.cos(slope),
+    (edge + foot) / 2 - 0.05 * Math.sin(slope),
+    4.92,
+    0.1,
+    Math.hypot(run, height),
+  );
+  Object.assign(flight, { slope, flight: true, tread: true, cameraPass: true });
+  for (const s of [-1, 1])
+    hit(s * 2.27, 2, (edge + foot) / 2, 0.13, 9, edge - foot + 0.3).cameraPass =
+      true;
   const lamps = [];
   for (const [x, y, z, c] of [
     [-2, 6.5, 46, 0xff8437],
@@ -143,7 +171,7 @@ export function city(scene, hit, halo) {
   part(0xffeac0, 0.08, 1.06, 0.21, 0.13, 0.05, true);
   part(0xff1f10, 0.08, -1.06, 0.21, 0.13, 0.05, true);
   const matrix = new T.Matrix4();
-  const beacon = skyline.getObjectByName("Relay_Air_traffic")?.material;
+
   return (t, p) => {
     skyline.visible = p.z > -27;
     if (beacon)
@@ -170,43 +198,56 @@ export function city(scene, hit, halo) {
   };
 }
 // Sumi leads by one roof and waits facing the player.
-export function scout(root, p, dt) {
+export function scout(root, p, dt, open) {
   const pos = root.position;
   const index = roofIndex(p.z),
     goal = roofs[Math.min(6, index + 1)];
-  const stop = goal.edge + (goal === roofs[6] ? 1 : 2.25);
+  const stop = index >= 4 ? (open ? 14.54 : 18.33) : goal.edge + 2.25;
+  const lane = pos.z > 29 ? 1.36 : pos.z > 15.65 ? -0.71 : -1.44;
   const walking = pos.z > stop + 0.03;
-  const angle = walking
-    ? Math.atan2(pos.x - 1.12, pos.z - stop)
-    : Math.atan2(pos.x - p.x, pos.z - p.z);
+  // On reaching the landing, look back for the player, then turn to the stairs.
+  const stairs = open && !walking && p.z < 15.55;
+  const angle = stairs
+    ? 0
+    : walking
+      ? Math.atan2(pos.x - lane, Math.min(2, pos.z - stop))
+      : Math.atan2(pos.x - p.x, pos.z - p.z);
   const turn = Math.atan2(
     Math.sin(angle - root.rotation.y),
     Math.cos(angle - root.rotation.y),
   );
   root.rotation.y += T.MathUtils.clamp(turn, -dt * 7, dt * 7);
-  const speed = walking && Math.abs(turn) < 0.38 ? 3.26 : 0;
+  const speed =
+    walking && Math.abs(turn) < 0.38 ? (pos.z < 18.4 ? 1.58 : 3.26) : 0;
   pos.z -= Math.cos(root.rotation.y) * speed * dt;
   pos.x -= Math.sin(root.rotation.y) * speed * dt;
   const i = roofIndex(pos.z + 0.6),
     r = roofs[i],
     next = roofs[i + 1];
-  const hop = next
-    ? T.MathUtils.clamp(
-        (r.edge + 0.74 - pos.z) / (r.edge - next.front + 1.34),
-        0,
-        1,
-      )
-    : 0;
+  const hop =
+    next && i !== 5
+      ? T.MathUtils.clamp(
+          (r.edge + 0.74 - pos.z) / (r.edge - next.front + 1.34),
+          0,
+          1,
+        )
+      : 0;
   pos.y =
     r.y + 0.009 + (next ? hop * (next.y - r.y) + 3.9 * hop * (1 - hop) : 0);
+  if (i === 5) pos.y = deckHeight(pos.z) + 0.007;
   if (
     Math.abs(pos.y - p.y) < 0.6 &&
-    Math.abs(pos.z - p.z) < 0.8 &&
-    Math.abs(pos.x - p.x) < 0.8
+    Math.abs(pos.z - p.z) < 1.2 &&
+    Math.abs(pos.x - p.x) < 1.2
   ) {
     const side = pos.x >= p.x ? 1 : -1;
-    const target = p.x + side * 0.82;
-    pos.x = Math.abs(target) > 1.65 ? p.x - side * 0.82 : target;
+    const span = Math.sqrt(1.2 ** 2 - (pos.z - p.z) ** 2);
+    if (Math.abs(pos.x - p.x) < span) {
+      const target = p.x + side * span;
+      const limit = pos.z < 17.2 && pos.z > 15.6 ? 1.04 : 1.65;
+      const offset = Math.abs(target) > limit ? p.x - side * span : target;
+      pos.x = Math.max(-limit, Math.min(limit, offset));
+    }
   }
   return { speed, turn, hop };
 }

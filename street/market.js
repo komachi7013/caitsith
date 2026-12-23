@@ -1,6 +1,7 @@
-import { extension } from "./housing-layout.js";
+import { applyWind } from "./wind.js";
+import { extension, alleyLength } from "./housing-layout.js";
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "../model-loader.js";
 import url from "./Yokocho.glb?url";
 
 // Keep the original rear wall in free exploration. In story mode this
@@ -8,6 +9,15 @@ import url from "./Yokocho.glb?url";
 export async function market(scene, solids, wall, glow) {
   const { scene: district } = await new GLTFLoader().loadAsync(url);
   district.position.z = extension;
+  district.traverse((o) => {
+    if (o.isMesh && o.material.name === "Leaves") applyWind(o.material, "bamboo");
+    if (o.isMesh && o.material.name === "Printed linen") {
+      o.material.side = T.DoubleSide;
+      applyWind(o.material, "noren");
+    }
+    if (o.isMesh && o.name.startsWith("ServiceCourt"))
+      o.position.z += alleyLength;
+  });
   district.name = "TsukimiYokocho";
   scene.add(district);
   wall.name = "DemoCafe";
@@ -21,12 +31,13 @@ export async function market(scene, solids, wall, glow) {
     solids.push({
       x,
       y,
-      z: z + extension,
+      z: z + extension + (z > 32 ? alleyLength : 0),
       w,
       d,
       h,
       market: true,
       top: y + h / 2,
+      cardboard: h === 0.588,
     });
   hit(0, 43.19, 6, 0.4, 10);
   hit(-1.78, 37.48, 0.94, 1.32, 2.04);
@@ -120,6 +131,7 @@ export async function market(scene, solids, wall, glow) {
     c.fillRect(21, 21, 86, 86);
     return a;
   }
+  const shadows = [];
   const contactPlane = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
   for (const item of solids) {
     if (
@@ -131,14 +143,20 @@ export async function market(scene, solids, wall, glow) {
       item.dynamic
     )
       continue;
-    const shade = new T.Mesh(contactPlane, contact);
+    const shade = new T.Object3D();
     shade.position.set(item.x, 0.012, item.z - extension);
     shade.scale.set(item.w * 1.56, 1, item.d * 1.56);
-    district.add(shade);
+    shade.updateMatrix();
+    shadows.push(shade.matrix);
+  }
+  if (shadows.length) {
+    const groundShadows = new T.InstancedMesh(contactPlane, contact, shadows.length);
+    shadows.forEach((matrix, i) => groundShadows.setMatrixAt(i, matrix));
+    district.add(groundShadows);
   }
   const pools = [-1, 1].map((s) => {
     const lamp = new T.PointLight(0xff9962, 9, 6.8, 1.65);
-    district.add(lamp);
+    scene.add(lamp);
     return lamp;
   });
   // Warm plumes above the two stockpots. Share one small alpha map.
@@ -167,7 +185,7 @@ export async function market(scene, solids, wall, glow) {
   return (enabled, sim, p, time = 0) => {
     if (open !== enabled) {
       open = enabled;
-      district.visible = open;
+      for (const lamp of pools) lamp.visible = open;
       for (const o of shutters) o.visible = !open;
       sim.enable(rear, !open);
       chef.x = open ? -3.17 : -2;
@@ -188,7 +206,7 @@ export async function market(scene, solids, wall, glow) {
       const z = T.MathUtils.clamp(p.z - extension, 11.8, 38);
       for (let i = 0; i < 2; i++) {
         const l = pools[i];
-        l.position.set(i ? 3 : -3, 2.28, z - 1.16);
+        l.position.set(i ? 3 : -3, 2.28, z + extension - 1.16);
         l.color
           .set(i ? 0x44caff : 0xff7b3a)
           .lerp(

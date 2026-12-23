@@ -1,8 +1,12 @@
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { applyWind } from "./wind.js";
 import { distantCity } from "./skyline.js";
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "../model-loader.js";
 import url from "./Asanagi.glb?url";
+import { annex } from "./annex.js";
 import { stairs } from "./housing-layout.js";
+export let loadHousing;
 export let setPorchView = () => {};
 export async function residential(
   scene,
@@ -12,14 +16,39 @@ export async function residential(
   extras,
   glow,
 ) {
-  const { scene: block } = await new GLTFLoader().loadAsync(url);
+  const block = new T.Group();
   block.name = "Asanagi";
   scene.add(block, extras);
+  const lane = extras.getObjectByName("DeliveryLane");
   const city = distantCity(block);
   const rails = [],
     partition = [];
-  const wind = { value: 0 };
-  block.traverse((o) => {
+  loadHousing = async (finish) => {
+    const { scene: facade } = await new GLTFLoader().loadAsync(url);
+    facade.traverse(configure);
+    // These Blender primitives share facade space (including shader UVs).
+    // Keep movable laundry, camera cutaways and sorted glass independent.
+    const batches = new Map();
+    const identity = new T.Matrix4();
+    for (const part of facade.children) {
+      if (!part.isMesh || part.children.length || part.material.transparent ||
+          !part.matrix.equals(identity) || /^(Drying|Partition|FacadeRails)_/.test(part.name)) continue;
+      const key = part.material;
+      if (!batches.has(key)) batches.set(key, []);
+      batches.get(key).push(part);
+    }
+    for (const parts of batches.values()) {
+      if (parts.length < 2) continue;
+      const merged = mergeGeometries(parts.map(o => o.geometry));
+      if (!merged) continue;
+      parts[0].geometry = merged;
+      for (const part of parts.slice(1)) part.removeFromParent();
+    }
+    finish(facade);
+    block.add(facade);
+    return facade;
+  };
+  function configure(o) {
     if (!o.isMesh) return;
     let m = o.material;
     if (o.name.startsWith("FacadeRails_")) rails.push(o);
@@ -57,20 +86,9 @@ export async function residential(
 
     if (o.name.startsWith("Drying_")) {
       o.material = m = m.clone();
-      m.onBeforeCompile = (s) => {
-        s.uniforms.wind = wind;
-        s.vertexShader =
-          "uniform float wind;\n" +
-          s.vertexShader.replace(
-            "#include <begin_vertex>",
-            `#include <begin_vertex>
-    float hem=clamp(4.49-position.y,0.,1.2);
-    transformed.x+=hem*hem*.083*sin(2.4*wind+position.z*3.4+hem*2.);
-   `,
-          );
-      };
+      applyWind(m, "laundry");
     }
-  });
+  }
   setPorchView = (eye, p) => {
     // Keep the foreground railing from masking the cat when inspecting windows.
     const cut = p.y > 2.39 && p.x > 1.29 && p.z < 6.94 && eye.x < 1.31;
@@ -94,6 +112,7 @@ export async function residential(
     solids.push(item);
     fixtures.push(item);
   };
+  annex(block, hit);
   // Courtyard perimeter, low garden walls, and the end of the apartment wing.
   hit(-3.38, 7.72, 0.82, 33.2, 8);
   hit(3.38, 17.67, 0.79, 13.52, 8);
@@ -164,17 +183,25 @@ export async function residential(
   const lamps = block.children
     .filter((o) => o.isLight && o !== tv)
     .map((o) => [o, o.intensity]);
+  // Keep the light count stable when geometry enters the view. Three.js
+  // specializes the shaders of every lit material for each light count.
+  const lighting = new T.Group();
+  scene.add(lighting);
+  // Both maps have seven local point lights. Leave the spot and sky
+  // slots present but dark in demo mode so switching modes reuses programs.
+  lighting.add(tv);
+  for (const [lamp] of lamps) (lamp.isPointLight ? lighting : scene).add(lamp);
   let open;
   return (enabled, sim, p, time = 0) => {
     if (open !== enabled) {
       open = enabled;
-      block.visible = open;
+      lighting.visible = open;
       for (const o of demoObjects) o.visible = !open;
       for (const o of demoBodies) sim.enable(o, !open);
       for (const o of fixtures) sim.enable(o, open);
     }
     const weight =
-      (1 - T.MathUtils.smoothstep(p.z, 34, 46)) *
+      Number(open) * (1 - T.MathUtils.smoothstep(p.z, 34, 46)) *
       (1 -
         T.MathUtils.smoothstep(p.y, 3.6, 4.38) *
           T.MathUtils.smoothstep(-p.z, 7, 8.8));
@@ -183,7 +210,7 @@ export async function residential(
       1.21 + 0.32 * Math.sin(time * 4.6) + 0.14 * Math.cos(time * 13.1);
     tv.intensity *= weight;
     extras.visible = open;
-    wind.value = time;
+    lane.visible = p.z > 18;
     block.visible = open && p.z < 46;
     city.visible = p.z < 22;
   };

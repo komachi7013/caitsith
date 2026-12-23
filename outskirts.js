@@ -1,4 +1,9 @@
+import { slipstream } from "./street/wind.js";
+import { firstLight, greet } from "./journey/first-light.js";
+import { rainSearch } from "./street/rain-search.js";
+import { catGap } from "./strays/spacing.js";
 import roofs from "./street/roofs.json";
+import { roofRun, deckHeight } from "./street/roof-run.js";
 import { scout, roofIndex } from "./street/skyline.js";
 import { morning } from "./journey/dawn.js";
 import { rail, overCity } from "./journey/night.js";
@@ -16,7 +21,7 @@ const checkpoints = [
   [14.48, 4.49],
   [5.77, 0],
   [2.35, 0],
-  [-5.43, 0],
+  [-6.47, 0],
   [-11, 0],
   [-24.15, 0],
   [-30.25, 0],
@@ -43,17 +48,32 @@ const stages = [
     "屋上の黄色い縁から隣の屋根へ跳ぶ",
     "スミがひと足先に渡った。屋根の縁まで進もう。",
   ],
-  ["アンテナを越えて放送局の別館へ", "窓の灯りが、ひとつずつ消えていく。"],
-  ["青い配管を目印に非常階段へ", "向こうの屋根に続く、濡れた足跡。"],
+  [
+    "洗濯物で風を読み、アンテナの屋上へ",
+    "洗濯物が垂れたら跳べそうだ。給水塔の陰なら風が弱い。",
+  ],
+  [
+    "青い配管を目印に非常階段へ",
+    "スミが足を止めた。青い配管の先に、古い点検板がある。",
+  ],
   ["外階段を下りて高架下へ", "遠くの空で、雷が光った。"],
   ["高架下の灯りで雨宿りする", "大粒の雨。スミの足跡が消えた。"],
-  ["裏道の青い灯りで匂いを嗅ぐ", "雨音の合間に、川の流れる音がする。"],
-  ["木箱を２段登り、赤い呼び鈴を押す", "スミの匂いだ。橋の向こうにいる。"],
-  ["門から月見川を渡る", "始発の音と一緒に、橋の門が開いた。"],
-  ["青いベンチでスミを呼ぶ", "川の向こうに小さな無人駅。黒い影が動いた。"],
+  [
+    "軒下で鳴き、青い灯りの水面を探す",
+    "匂いが雨で消えた。ここなら声が届くかも。",
+  ],
+  [
+    "木箱を２段登り、赤い呼び鈴を押す",
+    "水路に橋の灯りが映っている。木箱の上に赤い呼び鈴。",
+  ],
+  [
+    "月見川でスミと扉を開け合う",
+    "スミは左の歩道へ。右の点検扉から呼んでみよう。",
+  ],
+  ["青いベンチの下で匂いを嗅ぐ", "始発の振動が足の裏まで伝わってくる。"],
   [
     "赤い道しるべで草の匂いを嗅ぐ",
-    "スミのひげに草の種。森への道を知っているらしい。",
+    "草の種だ。駅舎の軒下と、柵沿いの小道に落ちている。",
   ],
   ["倒木を跳び越えて森を抜ける", "草と土の匂い。森の奥が明るくなってきた。"],
   ["朝日の草原でスミに寄り添う", "もう、車の音は聞こえない。"],
@@ -176,6 +196,8 @@ export function hinterland() {
     sun = new T.DirectionalLight(0xffd4a0, 2.6);
   sun.position.set(7, 6, -8);
   scene.add(hemi, sun, sun.target);
+  sun.castShadow = true;
+  sun.shadow.needsUpdate = true;
   sun.shadow.mapSize.set(1024, 1024);
   Object.assign(sun.shadow.camera, {
     left: -9,
@@ -204,7 +226,12 @@ export function hinterland() {
     halo,
     rng,
   });
-  const updateMorning = morning(scene, hit, halo, rng);
+  // Capture the meadow seed before any further random draws. The layout
+  // must not depend on when the network delivers the final chapter.
+  let meadowSeed = seed;
+  const dawn = morning(scene, hit, halo, () =>
+    (meadowSeed = (Math.imul(1664525, meadowSeed) + 1013904223) >>> 0) / 4294967296);
+  const updateMorning = dawn.update;
   hit(0, -0.39, -3, 5, 0.78, 20);
   hit(0, -0.34, -18, 3, 0.68, 10);
   hit(0, -0.38, -28, 6, 0.76, 10);
@@ -215,6 +242,8 @@ export function hinterland() {
     for (const x of [3.94, 5.4]) box(0x919ca2, x, 0.015, z, 0.11, 0.14, 1.06);
   }
   box(0x343846, 4.67, -0.72, -14, 3.8, 0.88, 40, paving);
+  // The contact wire meets the pantograph shoe below the sagging messenger.
+  box(0x4f392d, 4.67, 4.748, -13.1, 0.016, 0.016, 39.8);
   // Tunnel portals mask the train at the ends of the short visible track.
   for (const z of [-33.1, 6.9]) {
     for (const x of [3.11, 6.23])
@@ -227,10 +256,11 @@ export function hinterland() {
     box(0x515056, 0, -2, z, 1.42, 3.2, 1.3, paving);
   }
   const train = rail(scene);
+  let rollingSpeed = 0;
   for (let z = 5; z > -34; z -= 7) {
     put(pole, 0x454758, 6.2, 2.6, z, 0.11, 6.2, 0.11);
     box(0x34404d, 4.8, 5.32, z, 3.4, 0.11, 0.11);
-    for (let x of [3.6, 4.7, 5.8])
+    for (let x of [3.6, 4.67, 5.8])
       for (let j = 0; j < 8; j++) {
         const at = (k) =>
           new V(x, 5.35 - 0.32 * sin((k * PI) / 8), z - k * 0.875);
@@ -275,6 +305,10 @@ export function hinterland() {
       gate,
     );
   const barrier = hit(0, 1, -12.86, 2.94, 2.6, 0.13);
+  const search = rainSearch(scene, hit, box, plain, light);
+  const mirror = scene.getObjectByName("AsphaltReflection");
+  const dawnRun = firstLight(scene, hit, box, rod, label, plain, light);
+  const crossing = roofRun(scene, hit, box, plain, light);
   for (const { g, m, parent, items } of batches.values()) {
     const mesh = new T.InstancedMesh(g, m, items.length);
     items.forEach(([matrix, color], i) => {
@@ -307,43 +341,63 @@ export function hinterland() {
   let open = 0,
     clock = 0,
     callAt = -5;
+  let guideWater = 0;
   let sunrise = 0,
     arrival = 0,
     departure = 0;
   const lamps = [];
   for (const s of [-1, 1]) {
     const lamp = new T.PointLight(0xffdf98, 7, 5.8);
-    lamp.position.set(s * 0.92, 1.012, 4.82);
-    train.add(lamp);
+    lamp.position.set(4.67 + s * 0.92, 1.012, 4.82);
+    scene.add(lamp);
     lamps.push(lamp);
   }
   let ready = false,
-    lead = -31.42;
-  function restore(sim, stage) {
-    const [z, y] = checkpoints[Math.min(stage - 11, checkpoints.length - 1)];
+    lead = -31.42,
+    vault = null;
+  function restore(
+    sim,
+    stage,
+    lowered = false,
+    route = null,
+    beforeDawn = false,
+  ) {
+    const [z, y] =
+      route && stage === 16
+        ? [route === "pipe" ? -6.47 : -2.87, 0]
+        : lowered && stage === 13
+          ? [18.65, roofs[5].y]
+          : checkpoints[Math.min(stage - 11, checkpoints.length - 1)];
     sim.reset();
-    sim.p.set(0, y + 0.025, z);
+    sim.p.set(stage === 16 && route === "drain" ? -0.45 : 0, y + 0.025, z);
     sim.checkpoint();
     ready = false;
+    vault = null;
     lead = -31.42;
     open = stage > 17 ? 1 : 0;
     clock = 0;
     scene.userData.dawn = 0;
     arrival = departure = 0;
-    sunrise = stage >= 23 ? 1 : 0;
+    guideWater = stage >= 15 && stage <= 17 ? .57 : 0;
+    sunrise = stage >= 23 && !beforeDawn ? 1 : 0;
     callAt = -5;
     sim.enable(barrier, !open);
+    dawnRun.reset(sim, stage);
+    search.reset(stage, route);
+    crossing.reset(sim, stage >= 14 || lowered);
   }
   function action(p, stage) {
+    if (stage === 13 && crossing.action(p)) return "赤いひもを引く";
     const [x, z] = targets[stage - 11] || [0, 0];
     const near = Math.hypot(p.x - x, p.z - z);
-    if (stage === 15 && near < 1.65) return "雨宿りする";
-    if (stage === 16 && near < 1.6) return "足跡の匂いを嗅ぐ";
+    if (stage === 15 || stage === 16) return search.action(p);
     if (stage === 17 && p.y > 1.12 && near < 0.92) return "呼び鈴を押す";
-    if (stage === 19 && near < 2.35) return "スミを呼ぶ";
-    if (stage === 20 && near < 1.62) return "草の匂いを嗅ぐ";
+    if ([18, 19, 21].includes(stage) || (stage === 20 && !dawnRun.path))
+      return dawnRun.action(p, stage);
+    if (stage === 20 && dawnRun.path && near < 1.62) return "草の匂いを嗅ぐ";
     if (
       stage === 22 &&
+      p.y < 0.08 &&
       near < 1.65 &&
       Math.hypot(guidePos.x - p.x, guidePos.z - p.z) < 1.86
     )
@@ -351,30 +405,40 @@ export function hinterland() {
     return "";
   }
   const guidePos = new V();
-  function step(p, stage, dt, sim, sumi, closing) {
+  const observer = [];
+  function step(p, stage, dt, sim, sumi, closing, player, fx) {
+    observer[0] = player;
     clock += dt;
     weather(clock, p);
     // The disk clears the ridge only as the pair emerges from the wood.
     // It continues rising when the player stops to watch, even on a restored save.
-    if (stage >= 22) sunrise = Math.min(1, sunrise + dt * 0.104);
+    if (closing) sunrise = Math.min(1, sunrise + dt * 0.18);
     const dawn =
       0.44 * T.MathUtils.smoothstep(-p.z, 9, 26) +
       0.18 * T.MathUtils.smoothstep(-p.z, 31, 46) +
-      0.38 * Math.max(T.MathUtils.smoothstep(-p.z, 46, 56), sunrise);
+      0.12 * T.MathUtils.smoothstep(-p.z, 46, 56) +
+      0.26 * sunrise;
     scene.userData.dawn = dawn;
-    sun.castShadow = p.z < -19;
+    sun.shadow.autoUpdate = p.z < -19;
     sun.shadow.intensity = T.MathUtils.smoothstep(-p.z, 19, 26);
     updateMorning(clock, p);
-    if (stage >= 18) arrival = Math.min(3.6, arrival + dt);
-    if (stage >= 19 && arrival >= 3.6) departure = Math.min(14, departure + dt);
+    if (stage >= 19 || (stage === 18 && p.z < -22))
+      arrival = Math.min(3.6, arrival + dt);
+    if (stage >= 20 && arrival >= 3.6) departure = Math.min(14, departure + dt);
     const pull = Math.max(0, departure - 2.9);
     const trainZ =
       -28.16 -
       11.2 * (1 - arrival / 3.6) ** 2 +
       (pull < 5 ? 0.9 * pull * pull : 22.5 + 9 * (pull - 5));
-    train.position.set(4.67, 0, trainZ);
+    rollingSpeed = arrival < 3.6 ? (22.4 / 3.6) * (1 - arrival / 3.6) : Math.min(9, pull * 1.8);
+    train.travel(trainZ, rollingSpeed);
     train.visible = stage >= 18 && trainZ < 21;
-    for (const lamp of lamps) lamp.intensity = trainZ < 2 ? 7 : 0;
+    slipstream.value.x = trainZ;
+    slipstream.value.y = train.visible ? rollingSpeed/9 : 0;
+    for (const lamp of lamps) {
+      lamp.position.z = trainZ + 4.82;
+      lamp.intensity = train.visible && trainZ < 2 ? 7 : 0;
+    }
     motes.visible = p.z < -29;
     motes.material.opacity = 0.48;
     motes.position.set(
@@ -390,11 +454,35 @@ export function hinterland() {
     button.material.emissive.set(open ? 0x16ff83 : 0xff1804);
     pool.color.set(open ? 0x35ffa9 : 0xff6a21);
     const root = sumi.root;
+    // Sumi has just crossed the rain when the player reaches the awning.
+    // Her coat dries gradually through the reunion and the river crossing.
+    if (stage >= 15) {
+      const target = stage < 17 ? (search.phase === "rest" ? .28 : .57) : 0;
+      guideWater = T.MathUtils.damp(guideWater, target, target > guideWater ? 2.2 : .16, dt);
+    }
+    if (stage >= 18)
+      dawnRun.step(stage, p, dt, sim, root.position, arrival, fx);
+    if (closing) {
+      Object.assign(
+        sim.motion,
+        greet(dawnRun.ending, p, player, sumi, dt, clock, dawnRun.nap),
+      );
+      return;
+    }
+    root.visible = true;
+
     if (stage <= 14) {
       if (root.position.z < 12 || Math.abs(root.position.z - p.z) > 16)
-        root.position.set(1.12, p.y, p.z - 0.55);
-      const { speed, turn, hop } = scout(root, p, dt);
-      sumi.floor = root.position.y;
+        root.position.set(
+          p.z < 27 ? -1.32 : 1.32,
+          p.y,
+          p.z < 16 ? 14.54 : p.z - 0.55,
+        );
+      const { speed, turn, hop } = scout(root, p, dt, crossing.open);
+      sumi.floor =
+        hop > 0 && hop < 1
+          ? roofs[roofIndex(root.position.z)].y
+          : root.position.y;
       sumi.animate(
         clock,
         speed,
@@ -405,7 +493,12 @@ export function hinterland() {
         false,
         {
           speed,
-          air: hop > 0 && hop < 1 ? 0.13 : 0,
+          deck:
+            crossing.open && root.position.z > 15.26 && root.position.z < 17.54
+              ? deckHeight
+              : null,
+          air: hop > 0 && hop < 1 ? hop * .69 : 0,
+          flightPhase: hop,
           vy: hop > 0 && hop < 1 ? 4 * (1 - 2 * hop) : 0,
           load: 0,
           impact: 0,
@@ -413,10 +506,53 @@ export function hinterland() {
           sneak: false,
           tailLift: false,
           tilt: 0,
+          ...fx?.greetCat?.(sumi, root.position.distanceTo(p), !hop && speed < .4),
         },
         dt,
+        observer,
       );
       ready = false;
+      return;
+    }
+    const reflecting = stage === 16 && search.phase === "pools";
+    const waiting = stage >= 15 && stage <= 17;
+    if (waiting) {
+      root.position.set(1.26, 0.007, -7.96);
+
+      const angle = Math.atan2(root.position.x - p.x, root.position.z - p.z);
+      root.rotation.y += clamp(
+        Math.atan2(sin(angle - root.rotation.y), cos(angle - root.rotation.y)),
+        -dt * 6,
+        dt * 6,
+      );
+      sumi.floor = 0.007;
+      sumi.animate(
+        clock,
+        0,
+        false,
+        guideWater,
+        false,
+        false,
+        reflecting && mirror.material.uniforms.echo.value < 0.55,
+        {
+          speed: 0,
+          air: 0,
+          vy: 0,
+          load: 0,
+          impact: 0,
+          turn: 0,
+          sneak: false,
+          tailLift: false,
+          sit: search.phase === "rest" ? search.rest : 0,
+          blink: search.phase === "rest" ? Math.max(0, sin(clock * 3)) ** 6 : 0,
+          tilt: 0.14 * sin(clock * 2),
+          happy: search.phase === "rest" ? 1 : 0,
+        },
+        dt,
+        observer,
+      );
+      ready = true;
+      lead = -31.42;
       return;
     }
     if (!ready) {
@@ -424,6 +560,8 @@ export function hinterland() {
         stage < 20 ? -31.42 : stage === 20 ? -35 : stage === 21 ? -40 : -56;
       root.position.set(stage < 21 ? -1.09 : 0.86, 0.007, lead);
       root.rotation.y = stage < 20 ? Math.PI : 0;
+      if (stage === 18) root.position.set(-0.7, 0.007, -14.26);
+      if (stage === 21) root.position.x = -1;
       ready = true;
     }
     // Sumi scouts forward, stops to check on the player, and turns before
@@ -433,23 +571,25 @@ export function hinterland() {
     if (stage >= 20) lead = Math.min(lead, Math.max(limit, p.z - 2.9));
     const pos = root.position;
     const side = pos.x < p.x ? -1 : 1;
-    const x = closing
-      ? p.x + side * 0.59
-      : stage < 20
+    const departing = stage === 18 && pos.z > -23;
+    const x = departing
+      ? -0.7
+      : stage <= 20
         ? -1.09
-        : stage === 20
-          ? -1.09 + T.MathUtils.smoothstep(-lead, 32, 36) * 1.41
+        : stage === 21 && pos.z > -46.75
+          ? -1
           : 0.86;
-    const z = closing ? p.z - 0.1 : lead;
+    const z = departing ? (open < 1 ? -11.91 : dawnRun.stop) : lead;
     const dx = x - pos.x,
       dz = z - pos.z,
       distance = Math.hypot(dx, dz);
+    // Turn toward the sunrise before trying to close the final shoulder gap.
+    // A sideways head otherwise blocks the last step and leaves Sumi staring
+    // into the other cat's flank.
     const walking = distance > 0.09;
     const a = walking
       ? Math.atan2(-dx, -dz)
-      : closing
-        ? 0
-        : Math.atan2(pos.x - p.x, pos.z - p.z);
+      : Math.atan2(pos.x - p.x, pos.z - p.z);
     const turn = Math.atan2(
       Math.sin(a - root.rotation.y),
       Math.cos(a - root.rotation.y),
@@ -457,26 +597,43 @@ export function hinterland() {
     root.rotation.y += clamp(turn, -dt * 7, dt * 7);
     const old = pos.clone();
     if (walking && Math.abs(turn) < 0.39) {
-      const step = Math.min(distance, dt * (closing ? 1.52 : 3.52));
+      const step = Math.min(distance, dt * 3.52);
       pos.x -= Math.sin(root.rotation.y) * step;
       pos.z -= Math.cos(root.rotation.y) * step;
     }
-    const hop = clamp((-pos.z - 44.02) / 2.55, 0, 1);
-    pos.y = 0.007 + Math.sin(Math.PI * hop) * 0.96;
-    if (Math.abs(pos.y - p.y) < 0.61) {
-      const gap = closing ? 0.56 : stage === lastStage ? 0.59 : 1.15;
+    // Crossing the trunk commits Sumi to a timed jump. The player may
+    // stop, turn around or open the camera without stranding her in the air.
+    if (!vault && old.z > -44.02 && pos.z <= -44.02) {
+      vault = { start: clock, x: pos.x };
+      lead = Math.min(lead, -46.82);
+    }
+    const hop = vault ? clamp((clock - vault.start) / 0.78, 0, 1) : 0;
+    if (vault) {
+      pos.set(vault.x, 0.007 + 3.84 * hop * (1 - hop), -44.02 - 2.8 * hop);
+      root.rotation.y = 0;
+      if (hop === 1) vault = null;
+    } else pos.y = 0.007 + (departing ? dawnRun.guideFloor(pos.z) : 0);
+    if (!departing && Math.abs(pos.y - p.y) < 0.61) {
+      const gap = Math.max(
+        stage === lastStage ? 0.64 : 1.15,
+        catGap(player, root),
+      );
       const d = Math.hypot(pos.x - p.x, pos.z - p.z);
       if (d < gap - 0.0001) {
         const before = Math.hypot(old.x - p.x, old.z - p.z);
-        if (before >= gap - 0.0001) pos.copy(old);
-        else if (!closing) {
-          // A landing on the guide must also leave both bodies on the path.
-          pos.x = p.x + (p.x > 0 ? -gap : gap);
+        if (!hop && before >= gap - 0.0001) pos.copy(old);
+        else {
+          const dz = pos.z - p.z;
+          const span = Math.sqrt(Math.max(0, gap * gap - dz * dz));
+          const side = Math.sign(pos.x - p.x) || (p.x > 0 ? -1 : 1);
+          const limit = p.z > -35 ? 2.32 : 2.75;
+          const x = p.x + side * span;
+          pos.x = Math.abs(x) <= limit ? x : p.x - side * span;
         }
       }
     }
     guidePos.copy(pos);
-    sumi.floor = 0.007;
+    sumi.floor = departing ? dawnRun.guideFloor(pos.z) : 0.007;
     const moving = clamp(
       ((old.x - pos.x) * sin(root.rotation.y)) / dt +
         ((old.z - pos.z) * cos(root.rotation.y)) / dt,
@@ -487,37 +644,43 @@ export function hinterland() {
       clock,
       moving,
       false,
-      0,
+      guideWater,
       false,
       false,
       clock - callAt < 0.46,
       {
         speed: moving,
-        air: hop > 0 && hop < 1 ? 0.12 : 0,
-        vy: hop > 0 && hop < 1 ? 4 * cos(PI * hop) : 0,
+        air: hop > 0 && hop < 1 ? hop * .78 : 0,
+        flightPhase: hop,
+        vy: hop > 0 && hop < 1 ? (3.84 / 0.78) * (1 - 2 * hop) : 0,
         load: 0,
         impact: 0,
         turn: clamp(turn, -1, 1),
         sneak: false,
         tailLift: false,
         tilt: clock - callAt < 0.6 ? 0.17 : 0,
+        ...fx?.greetCat?.(sumi, root.position.distanceTo(p),
+          !hop && moving < .4 && clock - callAt > .6 && !departing),
       },
       dt,
+      observer,
     );
   }
   return {
+    grassDetail: dawn.detail,
+    loadDawn: dawn.load,
+    loadTrain: train.load,
     get trainSpeed() {
-      return train.visible
-        ? arrival < 3.6
-          ? 6.22 * (1 - arrival / 3.6)
-          : Math.min(9, Math.max(0, departure - 2.9) * 1.8)
-        : 0;
+      return train.visible ? rollingSpeed : 0;
     },
     get trainZ() {
       return train.position.z;
     },
     scene,
     solids,
+    crossing,
+    search,
+    dawnRun,
     restore,
     step,
     action,
@@ -526,7 +689,29 @@ export function hinterland() {
     },
   };
 }
-export function travelGoal($, p, yaw, stage) {
+export function travelGoal($, p, yaw, stage, crossing, search, dawnRun) {
+  const objective = stage >= 18 ? dawnRun.goal(p, stage) : null;
+  if (objective) {
+    const [goal, x, z] = objective;
+    if ($("#goal").textContent !== goal) $("#goal").textContent = goal;
+    $("#bearing").style.transform =
+      "rotate(" + (Math.atan2(x - p.x, p.z - z) + yaw) + "rad)";
+    return {x,z};
+  }
+  if (stage === 15 || stage === 16) {
+    const [goal, x, z] = search.goal(p);
+    if ($("#goal").textContent !== goal) $("#goal").textContent = goal;
+    $("#bearing").style.transform =
+      "rotate(" + (Math.atan2(x - p.x, p.z - z) + yaw) + "rad)";
+    return {x,z};
+  }
+  if (stage === 13 && p.z <= 21.08 && !crossing.open) {
+    const goal = "スミのために点検板を下ろす";
+    if ($("#goal").textContent !== goal) $("#goal").textContent = goal;
+    $("#bearing").style.transform =
+      "rotate(" + (Math.atan2(1.67 - p.x, p.z - 18.55) + yaw) + "rad)";
+    return {x:1.67,z:18.55};
+  }
   const i = roofIndex(p.z) + 1;
   const roof = stage < 14 ? roofs[i] : null;
   const [x, z] = roof
@@ -534,7 +719,9 @@ export function travelGoal($, p, yaw, stage) {
     : targets[stage - 11] || [0, -57];
   $("#bearing").style.transform =
     "rotate(" + (Math.atan2(x - p.x, p.z - z) + yaw) + "rad)";
-  $("#goal").textContent = roof
-    ? i + "/6　" + roof.name + "へ"
+  const goal = roof
+    ? roof.name + "へ"
     : travelHint(stage) || "都会を脱出した";
+  if ($("#goal").textContent !== goal) $("#goal").textContent = goal;
+  return {x,z};
 }

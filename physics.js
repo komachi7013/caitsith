@@ -1,9 +1,13 @@
+import { rug } from "./street/receivers.js";
+import { fireEscape } from "./street/roof-run.js";
 import roofs from "./street/roofs.json";
 import R from "@dimforge/rapier3d-compat";
 import { pedestrian, room, solids as streetSolids, V } from "./world.js";
 export async function setup(solids = streetSolids) {
   const street = solids === streetSolids;
   if (street) await R.init();
+  const slab = solids.find((s) => s.slope && s.surface);
+  const flight = solids.find((s) => s.flight);
   const fixedBodies = new Map();
   const enable = (item, active) => {
     fixedBodies.get(item).setEnabled(active);
@@ -16,6 +20,13 @@ export async function setup(solids = streetSolids) {
     const fixed = world.createCollider(
       R.ColliderDesc.cuboid(w / 2, h / 2, d / 2).setTranslation(x, y, z),
     );
+    if (item.slope)
+      fixed.setRotation({
+        x: Math.sin(item.slope / 2),
+        y: 0,
+        z: 0,
+        w: Math.cos(item.slope / 2),
+      });
     fixedBodies.set(item, fixed);
     if (item.disabled) fixed.setEnabled(false);
     if (item === pedestrian) walker = fixed;
@@ -35,7 +46,17 @@ export async function setup(solids = streetSolids) {
   const launch = new V();
   let facing = 0;
   let mug = null;
+  let carpet;
   function toss(pos) {
+    // Only the loose cup needs the thin carpet collider. Keep it out
+    // of the character controller and install it once per world.
+    if (street && !carpet) {
+      carpet = world.createCollider(
+        R.ColliderDesc.cuboid(rug.w/2, .003, rug.d/2)
+          .setTranslation(rug.x, rug.top - .003, rug.z)
+          .setCollisionGroups(0x00020002),
+      );
+    }
     mug = world.createRigidBody(
       R.RigidBodyDesc.dynamic()
         .setTranslation(pos.x, pos.y, pos.z)
@@ -68,6 +89,8 @@ export async function setup(solids = streetSolids) {
     prepare = 0;
     landing = 1;
     motion.air = 0;
+    motion.deck = null;
+    motion.crosswind = motion.lean = 0;
     if (street) p.set(0, 0.02, 7.3);
     else p.set(0, 4.425, 53);
     checkpoint();
@@ -83,6 +106,7 @@ export async function setup(solids = streetSolids) {
     [0.19, 0.17],
     [0.39, 0.186],
   ];
+  const laden = [...profile, [0.54, 0.205]];
   function clearance(yaw) {
     const dx = -Math.sin(yaw),
       dz = -Math.cos(yaw);
@@ -122,7 +146,7 @@ export async function setup(solids = streetSolids) {
             )
               motion.tailLift = true;
           }
-        for (const [offset, r] of profile) {
+        for (const [offset, r] of motion.carry ? laden : profile) {
           const x = p.x + dx * offset - b.x,
             z = p.z + dz * offset - b.z;
           const nx = x - Math.max(-w, Math.min(w, x)),
@@ -163,7 +187,7 @@ export async function setup(solids = streetSolids) {
       if (dir.lengthSq()) {
         let best = 2;
         for (let s of solids) {
-          if (s.disabled || s.tread) continue;
+          if (s.disabled || s.tread || s.shopper) continue;
           let delta = new V(s.x - p.x, 0, s.z - p.z),
             d = delta.length();
           let dot = delta.normalize().dot(dir);
@@ -186,12 +210,18 @@ export async function setup(solids = streetSolids) {
       for (const [i, r] of roofs.slice(0, -1).entries()) {
         const next = roofs[i + 1];
         if (
+          i !== 5 &&
+          Math.abs(p.x) < 2.35 &&
           p.z >= r.edge - 0.1 &&
           p.z < r.edge + 1.65 &&
           Math.abs(p.y - r.y) < 0.15
         )
           assist = {
-            x: Math.max(-1.25, Math.min(1.25, p.x)),
+            drift: i === 2 ? motion.crosswind || 0 : 0,
+            x:
+              i === 2 && p.x > 0.78
+                ? 1.39
+                : Math.max(-1.25, Math.min(1.25, p.x)),
             z: next.front - 0.85,
             top: next.y,
           };
@@ -201,7 +231,10 @@ export async function setup(solids = streetSolids) {
       let time =
         (vel.y + Math.sqrt(Math.max(0, vel.y ** 2 + 24 * (p.y - assist.top)))) /
         12;
+      // Let the body drift downwind early in the leap, then recover to
+      // the selected landing point as the forepaws extend.
       vel.x = (assist.x - p.x) / Math.max(0.08, time);
+      if (assist.drift) vel.x -= assist.drift * time * 2.6;
       vel.z = (assist.z - p.z) / Math.max(0.08, time);
     } else {
       const a = 1 - Math.exp(-dt * (grounded ? 19 : 6));
@@ -219,6 +252,8 @@ export async function setup(solids = streetSolids) {
     controller.computeColliderMovement(
       collider,
       vel.clone().multiplyScalar(dt),
+      undefined,
+      0x00010001, // static world and movable props, excluding the thin carpet
     );
     const delta = controller.computedMovement();
     const oldX = p.x,
@@ -228,11 +263,62 @@ export async function setup(solids = streetSolids) {
     grounded = controller.computedGrounded();
     if (!street) {
       bounds();
-      if (wasGrounded && !takeoff) {
+      if (flight && wasGrounded && !takeoff &&
+          p.z >= fireEscape.start && p.z <= fireEscape.end) {
+        const offset = 0.156 * (1 / Math.cos(flight.slope) - 1);
+        p.y = fireEscape.height(p.z) + 0.006 + offset;
+        grounded = true;
+      }
+      // The underpass has a continuous level slab. Correct sub-centimetre
+      // penetration beside the crates before it cancels the next takeoff.
+      if (p.z < 6 && p.z > -12.5 && p.y > -0.1 && p.y <= 0.006 && vel.y <= 0) {
+        p.y = 0.006;
+        grounded = true;
+      }
+      // Only a targeted leap may cross a roof lip. The end span is walkable
+      // in both directions once the inspection panel has seated.
+      if (!assist || (wasGrounded && !takeoff)) {
         for (const { edge, front } of roofs.slice(0, -1))
-          if (oldZ >= edge && oldZ <= front) p.z = Math.max(edge + 0.41, p.z);
+          if (edge !== roofs[5].edge && oldZ >= edge && oldZ <= front)
+            p.z = Math.max(edge + 0.41, p.z);
         for (const { front, edge } of roofs.slice(1))
-          if (oldZ <= front && oldZ >= edge) p.z = Math.min(front - 0.41, p.z);
+          if (front !== roofs[6].front && oldZ <= front && oldZ >= edge)
+            p.z = Math.min(front - 0.41, p.z);
+      }
+      if (slab) {
+        const a = roofs[5].edge + 0.43,
+          b = roofs[6].front - 0.43;
+        const half = slab.w / 2 - 0.37;
+        // Funnel the straight approach from the reel onto the striped edge.
+        if (
+          !slab.disabled &&
+          oldZ >= a &&
+          p.z < a + 0.69 &&
+          p.z < oldZ &&
+          Math.abs(p.x) < slab.w / 2 + 0.1 &&
+          Math.abs(dir.x) < 0.25
+        ) {
+          const extent = half + Math.max(0, p.z - a) * 0.74;
+          p.x = Math.max(-extent, Math.min(extent, p.x));
+        }
+        if (oldZ < a && oldZ > b && !slab.disabled) {
+          p.x = Math.max(-half, Math.min(half, p.x));
+          // Keep the capsule tangent to the incline at the two seams.
+          // The feet use the actual surface, independent of capsule radius.
+          if (
+            p.z >= roofs[6].front &&
+            p.z <= roofs[5].edge &&
+            wasGrounded &&
+            !takeoff
+          ) {
+            const offset = 0.156 * (1 / Math.cos(slab.slope) - 1);
+            p.y = slab.surface(p.z) + 0.006 + offset;
+            grounded = true;
+          }
+        } else if (slab.disabled || Math.abs(p.x) > half) {
+          if (oldZ >= a) p.z = Math.max(a, p.z);
+          if (oldZ <= b) p.z = Math.min(b, p.z);
+        }
       }
       if (grounded && p.y >= 0 && p.z < 6.25 && p.y < 0.04 && Math.abs(p.x) < 1)
         checkpoint();
@@ -312,6 +398,10 @@ export async function setup(solids = streetSolids) {
   }
   return {
     separate,
+    stand() {
+      vel.set(0, 0, 0);
+      motion.speed = motion.vy = motion.impact = motion.followThrough = 0;
+    },
     p,
     move,
     checkpoint,

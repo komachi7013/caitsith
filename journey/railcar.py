@@ -27,23 +27,54 @@ for z in [-2.32,1.05]:
  for i in range(12):box(truck,0,3.603,z-.91+i*.165,1.13,.014,.081)
 for x in [-.54,.54]:
  pipe(truck,[(x,3.4,3.87),(x,4.03,2.94),(x,4.7,3.69)],.039)
- box(truck,0,4.7,3.69,1.82,.08,.16)
+ for j in range(3):
+  pipe(trim,[(x,3.38+j*.061,3.87),(x,3.415+j*.061,3.87)],.088,12)
+box(truck,0,4.7,3.69,1.82,.08,.16)
+for z in [3.642,3.738]:
+ pipe(trim,[(-1.068,4.55,z),(-.902,4.718,z),(.902,4.718,z),(1.068,4.55,z)],.018)
+# One wheelset with a pivot on its axle. Link the same geometry at
+# all four stations, independent of the suspension and bearing housings.
+shell=collection
+assembly("Axle")
+axles=collection
+steel=material('Machined tread','868b8c',.79,.31)
+pipe(truck,[(-1.17,0,0),(1.17,0,0)],.084,20)
+for s in [-1,1]:
+ def disc(m,a,b,r,n=48):
+  pipe(m,[(s*a,0,0),(s*b,0,0)],r,n)
+ disc(steel,.63,.83,.337)
+ disc(gasket,.622,.838,.301)
+ disc(trim,.61,.85,.23)
+ disc(truck,.604,.856,.144)
+ disc(trim,1.19,1.216,.081,28)
+ for j in range(6):
+  y=.052*sin(j*pi/3);u=.052*cos(j*pi/3)
+  pipe(truck,[(s*1.215,y,u),(s*1.229,y,u)],.012,6)
+ # Witness marks on the hub and wheel face make rolling readable.
+ for x,y,r in [(1.217,.064,.011),(.84,.267,.024)]:
+  box(gold,x*s,y,0,.004,r,.009)
+assembly("Suspension")
 for z in [-2.96,2.96]:
- box(truck,0,.46,z,2.24,.36,2.24,.035)
+ box(truck,0,.531,z,1.226,.26,2.24,.035)
  for s in [-1,1]:
   for k in [-.62,.62]:
-   x=1.03*s
-   pipe(gasket,[(x-.1,.414,z+k),(x+.1,.414,z+k)],.337,24)
-   pipe(trim,[(x-.12,.414,z+k),(x+.12,.414,z+k)],.23,24)
-   box(truck,x*1.12,.49,z+k,.16,.23,.29,.04)
+   box(truck,s*1.12,.445,z+k,.16,.24,.308,.031)
   box(truck,1.12*s,.52,z,.13,.14,1.72)
   for j in range(5):pipe(trim,[(s*1.17,.34+j*.044,z-.15),(s*1.17,.34+j*.044,z+.15)],.014)
+collection=shell
 for j in range(4):
  box(truck,0,.43,-1.26+j*.84,2.05,.38,.76,.043)
  for s in [-1,1]:
   for k in range(4):box(gasket,1.029*s,.34+.052*k,-1.26+j*.84,.02,.014,.54)
 for s in [-1,1]:
  def side(m,x,y,z,h,d,r=0,w=.016):box(m,s*x,y,z,w,h,d,r)
+ for h in [1.553,2.831]:
+  side(trim,1.278,h,0,.021,8.82)
+ for z in [-4.27,4.27,-1.839,1.839]:
+  side(trim,1.28,1.816,z,2.14,.024)
+  for j in range(12):
+   h=.861+j*.173
+   pipe(truck,[(s*1.286,h,z),(s*1.294,h,z)],.009,6)
  side(teal,1.271,1.34,0,.23,8.86)
  side(gold,1.273,1.505,0,.036,8.86)
  side(teal,1.271,2.972,0,.069,8.86)
@@ -61,6 +92,11 @@ for s in [-1,1]:
    side(cabin,1.394,2.54,c,.058,.4)
    side(truck,1.336,1.74,c,.057,.34)
    for h in [.853,2.798]:side(trim,1.34,h,c,.039,.59)
+   side(gasket,1.35,1.11,c-k*.305,.415,.029)
+   side(trim,1.371,1.11,c-k*.305,.346,.021)
+   side(gold,1.4,1.865,c,.027,.401)
+   for j in range(4):side(truck,1.36,.913+j*.05,c,.014,.248)
+  for k in [-1,1]:side(trim,1.325,1.838,z+k*.721,2.14,.035,.006,.079)
   side(trim,1.353,.734,z,.064,1.52,.012,.116)
   side(red,1.299,2.978,z,.042,.124)
  for z,d in [(-3.855,.78),(-1.34,.99),(0,1.46),(1.34,.99),(3.855,.78)]:
@@ -98,6 +134,13 @@ for s in [-1,1]:
   side(gasket,1.318,2.973,k*1.74,.139,.581)
   decal(led,s*1.33,2.973,k*1.74,.58,.139,(0,1024,1024,256),s)
  for k in [-1,1]:
+  end(trim,k*.43,2.166,4.685,.019,1.342)
+  end(gasket,k*.722,1.765,4.65,.53,.107)
+  end(trim,k*.711,1.603,4.668,.338,.052)
+  pipe(trim,[(k*.982,1.585,s*4.674),(k*.691,2.058,s*4.674)],.011)
+  end(truck,k*.401,.589,4.691,.14,.145,.087)
+  pipe(gasket,[(k*.401,.59,s*4.707),(k*.452,.326,s*4.707),(k*.62,.333,s*4.694),(k*.653,.55,s*4.6)],.028)
+  for i in range(7):end(gasket,k*(.53+.073*i),.856,4.569,.038,.05)
   end(truck,k*.421,2.23,4.65,.061,1.54)
   end(gasket,k*.86,1.015,4.574,.47,.26,.082,.038)
   end(bulb if s==1 else glass,k*.925,1.013,4.619,.206,.155,.04,.017)
@@ -105,5 +148,10 @@ for s in [-1,1]:
   pipe(truck,[(k*.99,1.58,s*4.666),(k*.684,2.054,s*4.666),(k*.684,2.514,s*4.666)],.017)
   pipe(trim,[(k*.353,.98,s*4.618),(k*.353,2.61,s*4.618)],.019)
 emit()
+for part in list(axles.objects):
+ for i,z in enumerate([-3.58,-2.34,2.34,3.58]):
+  obj=part if not i else part.copy()
+  if i:axles.objects.link(obj)
+  obj.location=xyz((0,.422,z))
 bpy.ops.export_scene.gltf(filepath=str(here/'Railcar.glb'),export_format='GLB',export_apply=True)
 bpy.ops.wm.save_as_mainfile(filepath=str(here/'Railcar.blend'))

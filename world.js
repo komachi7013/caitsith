@@ -180,7 +180,7 @@ function city() {
   solid(null, 0, 5, 9.99, 10, 10, 0.66);
 }
 let rearPanel;
-solid(null, 0, -0.2, 15, 60, 0.4, 98);
+solid(null, 0, -0.2, 24, 60, 0.4, 116);
 const demoStart = scene.children.length;
 city();
 vending(4.48);
@@ -240,6 +240,7 @@ for (let [x, z] of [
   [-1.89, -5.65],
 ]) {
   solid(0x99613d, x, 0.294, z, 0.89, 0.588, 0.74);
+  solids.at(-1).cardboard = true;
   box(0xd69d62, x, 0.29, z, 0.17, 0.59, 0.754);
   box(0xe7cba4, x + 0.19, 0.32, z + 0.375, 0.21, 0.14, 0.01);
 }

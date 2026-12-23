@@ -104,6 +104,30 @@ try {
   await p.waitForTimeout(1300);
   await p.screenshot({ path: "/tmp/pwa-homes.jpg", quality: 93 });
   console.log("offline Asanagi ok");
+  await p.tap("#paw");
+  await p.tap("#bookLink");
+  await p.locator("#bookTabs button").first().tap();
+  await p.waitForFunction(
+    () =>
+      document.querySelectorAll("#bookBody img").length === 3 &&
+      [...document.querySelectorAll("#bookBody img")].every(
+        (img) => img.naturalWidth,
+      ),
+  );
+  await p.screenshot({ path: "/tmp/book-mobile.jpg" });
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator("#bookTabs button").nth(2).tap();
+  assert.ok(
+    await p.evaluate(() =>
+      [...document.querySelectorAll("#bookBody article")].every(
+        (a) => a.scrollHeight <= a.clientHeight + 1,
+      ),
+    ),
+  );
+  await p.screenshot({ path: "/tmp/book-phone.jpg" });
+  await p.tap("#close");
+  await p.setViewportSize({ width: 844, height: 390 });
+  console.log("offline journal ok");
   await p.evaluate(() => localStorage.setItem("caitsith.night.v2", "11"));
   await p.reload();
   await p.tap("#story");
@@ -181,6 +205,10 @@ try {
       );
       await send("touchEnd", []);
       await p.tap("#action");
+      await p.waitForFunction(() =>
+        document.querySelector("#nap").textContent.includes("一緒"),
+      );
+      await p.tap("#nap");
       await p.waitForSelector("#finale:visible");
       await p.screenshot({ path: "/tmp/pwa-ending.jpg", quality: 94 });
       assert.equal(
@@ -188,6 +216,44 @@ try {
         "23",
       );
       console.log("offline ending saved");
+      await p.tap("#endBook");
+      assert.equal(await p.locator("#bookBody .memory").count(), 1);
+      assert.equal(await p.locator("#bookBody.sheet5 [data-stop]").count(), 3);
+      await p.screenshot({ path: "/tmp/caitsith-ending-book.jpg" });
+      await p.setViewportSize({ width: 390, height: 844 });
+      await p.screenshot({ path: "/tmp/caitsith-ending-portrait.jpg" });
+      assert.ok(
+        await p.evaluate(() => {
+          const tabs = document.querySelector("#bookTabs");
+          return tabs.scrollWidth <= tabs.clientWidth + 1;
+        }),
+      );
+      await p.setViewportSize({ width: 844, height: 390 });
+      await p.locator("#bookTabs button").nth(4).tap();
+      assert.equal(await p.locator("[data-stop]").count(), 10);
+      await p.screenshot({ path: "/tmp/tr-wander-mobile.jpg" });
+      await p.tap('[data-stop="1"]');
+      await p.waitForFunction(() =>
+        document.querySelector("#tag").textContent.includes("自由探索"),
+      );
+      await p.tap("#side");
+      await p.waitForFunction(
+        () =>
+          JSON.parse(localStorage.getItem("caitsith.detours.v1"))?.[1] === 1,
+      );
+      await p.reload();
+      await p.waitForSelector("#wander:visible");
+      assert.equal(
+        await p.evaluate(() => localStorage.getItem("caitsith.night.v2")),
+        "23",
+      );
+      assert.equal(
+        await p.evaluate(
+          () => JSON.parse(localStorage.getItem("caitsith.detours.v1"))[1],
+        ),
+        1,
+      );
+      console.log("offline travel ok");
     }
     console.log("offline " + name + " ok");
   }

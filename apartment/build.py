@@ -10,6 +10,10 @@ cloth=fabric('loom')
 linen=fabric('linen')
 rug=material('Kilim',tex='rug.jpg',bump='loom_n.jpg')
 paper=material('Letterpress',tex='paper.png')
+printwork=material('Room stationery',tex='living.png',rough=.61)
+brocade=material('Jacquard linen',tex='living.png',rough=.87)
+pages=material('Ivory pages','dfcca6',rough=.94)
+def artwork(x,y,w,h):return (x,y*2,w,h*2)
 dark=material('Smoked walnut','472a21',rough=.45)
 ink=material('Graphite','191b20',rough=.42)
 gold=material('Aged brass','c28c4e',.68,.32)
@@ -37,20 +41,7 @@ def pot(m,x,y,z,r,h):
 def plant(x,y,z,r):
  pot(white,x,y,z,r,r*1.5)
  pot(dark,x,y+1.41*r,z,r*.88,.01)
- for i in range(17):
-  a=i*2.4;u=Vector((cos(a),0,sin(a)));v=Vector((-sin(a),0,cos(a)))
-  root=Vector((x,y+1.43*r,z))
-  base=root+u*r*.4+Vector((0,r*(.3+i*.18),0))
-  pipe(leaf,[root,base],.002,5)
-  vs=[];fs=[]
-  for j in range(10):
-   t=j/9
-   c=base+u*(2.15-i*.048)*r*t+Vector((0,r*(2.4*t-2.95*t*t+i*t*.083),0))
-   for k in [-1,0,1]:
-    vs.append(tuple(c+v*(k*r*.47*sin(pi*t))+Vector((0,.19*r*abs(k)*sin(pi*t),0))))
-   l=j*3
-   if j:fs.extend([(l-3,l,l+1,l-2),(l-2,l+1,l+2,l-1)])
-  geom(tip if i%5==1 else leaf,vs,fs,smooth=True)
+ # The game uses instanced Poly Haven foliage fitted to this soil level.
 assembly('203 • shell')
 box(dark,5.29,2.46,-5.6,4.45,.06,4.65)
 for i in range(29):
@@ -68,7 +59,13 @@ for x in [3.078,7.5]:
 box(wall,7.59,3.91,-5.62,.15,2.86,4.8)
 for z,d in [(-3.63,.81),(-6.94,2.1)]:box(wall,3,3.91,z,.13,2.86,d)
 box(wall,3,4.75,-4.96,.14,1.17,2)
-box(wall,5.25,5.4,-5.6,4.5,.13,5)
+# Shared skylight well above the tallest bookcase in 203.
+for l,r,b,f in [(3,5.54,-8.1,-3.1),(7.21,7.5,-8.1,-3.1),(5.54,7.21,-8.1,-7.96),(5.54,7.21,-6.58,-3.1)]:
+ box(wall,(l+r)/2,5.4,(b+f)/2,r-l,0.13,f-b)
+for x in [5.51,7.24]:box(oak,x,5.309,-7.27,.068,.054,1.53,.006)
+for z in [-7.994,-6.546]:box(oak,6.375,5.309,z,1.7,.054,.068,.006)
+for x in [5.68,7.07]:
+ box(gold,x,5.27,-6.546,.123,.036,.077,.006)
 box(dark,7.5,2.55,-4.96,.03,.1,2)
 box(oak,7.481,3.51,-3.889,.048,2.02,.91,.009)
 for z in [-3.422,-4.36]:box(dark,7.445,3.52,z,.065,2.08,.052,.005)
@@ -92,8 +89,12 @@ ring(gold,4.37,4.365,-3.426,.25,.007)
 for i in range(60):
  a=i*pi/30
  pipe(ink,[(4.37-r*sin(a),4.365+r*cos(a),-3.425) for r in [.227,.219 if i%5 else .19]],.002 if i%5 else .006,5)
-for a,r in [(5.12,.136),(4.08,.186)]:
- pipe(ink,[(4.37,4.365,-3.438),(4.37-r*sin(a),4.365+r*cos(a),-3.438)],.009)
+pipe(gold,[(4.37,4.365,-3.423),(4.37,4.365,-3.46)],.019,16)
+# Local pivots. The runtime drives both hands from the saved chapter hour.
+for name,r,w in [('HourHand',.136,.012),('MinuteHand',.192,.007)]:
+ assembly(name)
+ pipe(ink,[(0,-.028,0),(0,r,0)],w,8)
+assembly('Mantel')
 box(oak,5.805,4.027,-3.449,1.31,.038,.31,.007)
 for x in [5.336,6.242]:
  box(dark,x,3.948,-3.325,.047,.163,.065)
@@ -149,7 +150,11 @@ for i,x in enumerate([3.89,5.14,6.39]):
      z=-7.218-random.random()*.043
      box(m,u+w/2,y+.02+b/2,z-.13,w,b,.26,.004)
      for t in [.05,.063,b-.018]:box(gold,u+w/2,y+t,z+.001,w*.92,.004,.002)
-     box(books[3],u+w/2,y+b*.62,z+.001,w*.42,b*.26,.002)
+     title=int((u*107+b*127))%16
+     decal(printwork,u+w/2,y+.02+b*.5,z+.002,w*.91,b*.89,artwork(title*128,0,128,512))
+     box(pages,u+w/2,y+.02+b,z-.138,w*.85,.003,.23)
+     if w>.04:
+      for dx in [-1,1]:box(m,u+w/2+dx*w*.46,y+.02+b,z-.13,.003,.006,.249)
      u+=w+.003
 # Hifi receiver and turntable on a separate end cabinet
 box(oak,7.247,2.897,-7.48,.45,.794,.74,.01)
@@ -158,20 +163,41 @@ box(gold,7.24,3.38,-7.124,.4,.143,.018,.005)
 box(ink,7.18,3.4,-7.111,.23,.051,.008)
 for i in range(16):box(led,7.08+i*.013,3.4,-7.103,.003,.022 if i%3 else .038,.003)
 for x in [7.34,7.403]:pipe(steel,[(x,3.38,-7.12),(x,3.38,-7.08)],.026,24)
+for j in range(6):box(ink,7.062+j*.014,3.46,-7.37,.006,.003,.315)
+for j in range(5):box(steel,7.102+j*.034,3.335,-7.107,.021,.013,.019,.002)
+for x in [7.068,7.415]:
+ for y in [3.326,3.435]:pipe(steel,[(x,y,-7.112),(x,y,-7.108)],.004,6)
 plant(7.237,3.46,-7.4,.091)
+# Slotted album rack on the rear half of the receiver.
+box(dark,7.234,3.472,-7.606,.351,.025,.131)
+for j in range(5):
+ box(books[j],7.228+.013*sin(j),3.642,-7.649+j*.024,.298,.317,.022,.003)
+decal(printwork,7.218,3.64,-7.54,.283,.296,artwork(1696,512,352,512))
 assembly('Sofa • moss')
 def cushion(m,x,y,z,w,h,d,lean=0,ex=.34):
  def sp(a):return math.copysign(abs(a)**ex,a)
  def point(a,b):
   t=sp(sin(b))
-  return (x+w*.5*sp(cos(a))*sp(cos(b))+lean*t,y+t*h*.5,z+d*.5*sp(sin(a))*sp(cos(b)))
+  u=sp(cos(a))*sp(cos(b));v=sp(sin(a))*sp(cos(b))
+  # Shallow compression at the supported centre, tighter creases near seams.
+  fold=sin(13*v+3*u+z)*.004+sin(21*u+v)*.002
+  sink=(.018*(1-u*u)*(1-v*v)-fold)*max(t,0) if h<.2 else 0
+  tuck=0
+  if h>.5 and w<.3:
+   tuck=.024*sum(math.exp(-((v-q)**2+t*t)*27) for q in [-.47,.47])
+  if ex>.5:tuck+=.013*sin(15*v+t*4)*abs(t)**4+.006*sin(19*t+v)*v**4
+  return (x+w*.5*u+lean*t+tuck*max(-u,0),y+t*h*.5-sink,z+d*.5*v)
  vs=[];fs=[]
  for j in range(21):
   for i in range(48):
    vs.append(point(i*pi/24,(j-10)*pi/20))
    u=j*48+i;v=j*48+(i+1)%48
    if j:fs.append((u-48,u,v,v-48))
- geom(m,vs,fs,smooth=True)
+ if ex>.5:
+  start=672 if m==books[0] else 1184
+  uv=[((start+256+246*(p[2]-z)*2/d)/2048,.25+.477*(p[1]-y)/h) for p in vs]
+  geom(brocade,vs,fs,[[uv[n] for n in f] for f in fs],smooth=True)
+ else:geom(m,vs,fs,smooth=True)
  for b in [-.78,.78]:
   pipe(trim if m==cloth else books[1],[point(i*pi/32,b) for i in range(64)],.004,6,True)
 for x in (6.65,7.35):
@@ -184,7 +210,7 @@ for z in [-5.215,-6.145]:
  cushion(cloth,6.89,2.912,z,.81,.194,.924)
  cushion(cloth,7.235,3.256,z,.253,.61,.92,.066)
  for a in [-.216,.216]:
-  pipe(trim,[(7.101,3.28,z+a),(7.126,3.28,z+a)],.017,16)
+  pipe(trim,[(7.129,3.256,z+a),(7.159,3.256,z+a)],.017,16)
 cushion(linen,6.99,3.228,-6.316,.268,.481,.473,.091,.6)
 cushion(books[0],6.988,3.219,-5.011,.267,.46,.451,.073,.58)
 # Throw draped over arm, with individual tassels
@@ -203,17 +229,33 @@ for i in range(3):
  x=5.69+.019*sin(i*3)
  box(books[i+3],x,2.876+i*.032,-3.89,.38,.032,.284,.005)
  box(books[3],x,2.876+i*.032,-3.89,.384,.024,.275)
-geom(paper,[(5.49,2.957,-4.025),(5.85,2.957,-4.025),(5.85,2.957,-3.75),(5.49,2.957,-3.75)],[(0,1,2,3)],[uvrect((1024,1430,1024,618))])
+# Up-facing cover, oriented to a reader seated on the rug.
+geom(printwork,[(5.855,2.957,-4.025),(5.495,2.957,-4.025),(5.495,2.957,-3.75),(5.855,2.957,-3.75)],[(0,1,2,3)],[uvrect(artwork(0,512,672,512))])
+for j in range(3):
+ for k in range(5):
+  box(pages if k%2 else books[3],5.69+.019*sin(j*3),2.866+j*.032+.004*k,-4.028,.374,.002,.002)
+# A small remote beside the magazines, within the table footprint.
+box(ink,5.804,2.875,-4.317,.087,.029,.251,.01)
+for j in range(5):
+ for k in range(3):
+  pot(rust if j==0 and k==0 else pages if j==2 else books[4],5.778+k*.026,2.889,-4.415+j*.032,.009,.005)
+pipe(gold,arc(5.804,2.892,-4.247,.026,.026),.003,5,True)
+pot(books[4],5.804,2.889,-4.247,.018,.005)
 plant(4.782,2.86,-3.813,.094)
 for x in [5.612,5.723]:
- pipe(ink,arc(x,2.969,-3.91,.05,.036),.003,7,True)
- pipe(gold,[(x+.047,2.969,-3.91),(x-.042,2.977,-3.824)],.003)
-pipe(gold,[(5.65,2.97,-3.91),(5.69,2.97,-3.91)],.004)
-pot(dark,5.114,2.86,-4.394,.085,.007)
+ pipe(ink,arc(x,2.960,-3.91,.05,.036),.003,7,True)
+ pipe(gold,[(x+.047,2.960,-3.91),(x-.042,2.960,-3.824)],.003)
+pipe(gold,[(5.65,2.961,-3.91),(5.69,2.961,-3.91)],.004)
+pot(dark,5.12,2.86,-4.578,.085,.007)
+for r in [.069,.08]:
+ pipe(gold,arc(5.12,2.867,-4.578,r,r),.0009,5,True)
 assembly('Mug')
 lathe(white,0,0,0,[(-.065,0),(-.065,.052),(-.058,.059),(.06,.068),(.065,.066),(.065,.062),(.06,.061),(-.048,.054),(-.051,0)])
 pipe(white,[(.057+.052*sin(i*pi/20),.043*cos(i*pi/20),0) for i in range(21)],.009,12)
 for y in [-.045,-.034]:pipe(jade,arc(0,y,0,.061,.061),.0027,8,True)
+# The rim and inner tea stain ride the same movable pivot as the mug.
+pipe(gold,arc(0,.064,0,.064,.064),.0012,6,True)
+pipe(rust,arc(0,-.031,0,.055,.055),.0009,6,True)
 assembly('Lamps')
 for x,y,z,r in [(5.21,4.8,-5.55,.322),(3.454,3.642,-6.502,.184)]:
  if x<4:
@@ -230,8 +272,13 @@ for x,y,z,r in [(5.21,4.8,-5.55,.322),(3.454,3.642,-6.502,.184)]:
  lathe(silk,x,y,z,profile,64)
  pipe(gold,[(x,y+r*.904,z),(x,y+r*1.061,z)],r*.165,24)
 emit()
+for name,z,angle in [('HourHand',-3.435,11*pi/6),('MinuteHand',-3.447,0)]:
+ hand=bpy.data.collections[name].objects[0]
+ hand.name=name
+ hand.location=xyz((4.37,4.365,z))
+ hand.rotation_euler.y=-angle
 pivot=bpy.data.objects.new('TeaCup',None)
-scene.collection.objects.link(pivot);pivot.location=xyz((5.12,2.926,-4.578))
+scene.collection.objects.link(pivot);pivot.location=xyz((5.12,2.9313,-4.578))
 for obj in bpy.data.collections['Mug'].objects:obj.parent=pivot
 bpy.ops.export_scene.gltf(filepath=str(here/'Apartment.glb'),export_format='GLB',export_apply=True,export_animations=False,export_yup=True)
 scene.world=bpy.data.worlds.new('After midnight')

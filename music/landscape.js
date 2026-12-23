@@ -171,7 +171,10 @@ export function landscape(ctx, out) {
       b.loop = loop;
       loop.start(0, rand(0, buffer.duration));
     } catch (e) {
+      b.retryAt = ctx.currentTime + 5;
       console.warn(b.name, e);
+    } finally {
+      b.loading = false;
     }
   }
   // Only short one-shots allocate nodes. Every phrase owns its final release.
@@ -287,14 +290,21 @@ export function landscape(ctx, out) {
     );
     const speed = train?.trainSpeed || 0,
       dz = (train?.trainZ ?? 0) - p.z;
-    const wheels = (speed / 9) * near(dz, 6, 23) * ramp(-p.z, 6, 13);
+    const pass = train?.search?.pass ?? 0;
+    const overhead = Math.sin(Math.PI * pass) ** 2;
+    const wheels = overhead + (speed / 9) * near(dz, 6, 23) * ramp(-p.z, 6, 13);
     const side = Math.cos(yaw),
       along = Math.sin(yaw);
     const trackPan =
-      (0.79 * (side * (4.67 - p.x) - along * dz)) / Math.hypot(4.67 - p.x, dz);
+      overhead > 0
+        ? (pass - 0.5) * 1.56 * side
+        : (0.79 * (side * (4.67 - p.x) - along * dz)) /
+          Math.hypot(4.67 - p.x, dz);
     fade(ctx, rumble.gain.gain, wheels * 0.49, 0.18);
     fade(ctx, rumble.pan.pan, trackPan, 0.1);
-    const tie = Math.floor((train?.trainZ || 0) / 2.64);
+    const tie = Math.floor(
+      overhead > 0 ? pass * 12 : (train?.trainZ || 0) / 2.64,
+    );
     if (tie !== joint && wheels > 0.025) {
       for (const d of [0, 0.084]) {
         note(d, 0.13, 205, 78, 0.048 * wheels, trackPan);
@@ -306,7 +316,15 @@ export function landscape(ctx, out) {
     tick = t + 0.044;
     for (const b of beds) {
       const volume = r[b.name];
-      if (volume > 0.001 && !b.loading) start(b);
+      if (volume > 0) b.lastAudible = t;
+      if (volume > 0.001 && !b.loop && !b.loading && !(t < b.retryAt)) start(b);
+      // Keep the overlap for backtracking. Once the fade is over, remove
+      // the looping source so the audio thread can release the decoded PCM.
+      if (b.loop && volume === 0 && t - b.lastAudible > 8 && b.gain.gain.value < .0001) {
+        b.loop.stop();
+        b.loop.disconnect();
+        b.loop = null;
+      }
       if (!b.loop) continue;
       const local = b.name === "voices" || b.name === "traffic";
       const freq = local

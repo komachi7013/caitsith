@@ -15,9 +15,9 @@ def load():
    if g=='body':faces.append(f)
  return np.array(verts),np.array(uv),faces,{k:list(v) for k,v in groups.items()}
 mesh,uv,faces,groups=load()
-def delta(name):
+def delta(name,folder=source):
  a=np.zeros_like(mesh)
- for line in open(source/(name+'.target')):
+ for line in open(folder/(name+'.target')):
   t=line.split()
   if len(t)==4 and t[0].isdigit():a[int(t[0])]=list(map(float,t[1:]))
  return a

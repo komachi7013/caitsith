@@ -107,8 +107,8 @@ box(iron,0,4.042,4.56,2.44,.066,.26)
 box(fluor,0,4.001,4.599,2.21,.025,.066)
 for x in [-1.6,1.6]:plate(sign,x,3.696,4.46,.544,.544,6)
 # Raised carriageway and crash barriers
-box(road,0,4.51,2.75,22,.064,3.38)
-for x in range(-10,11,2):box(ivory,x,4.545,2.75,1.05,.007,.067)
+box(road,0,4.51+lift,2.75,22,.064,3.38)
+for x in range(-10,11,2):box(ivory,x,4.545+lift,2.75,1.05,.007,.067)
 assembly('Embankment')
 box(wall,-7.6,-1.591,-.84,10.29,3.16,24.26)
 box(wall,1.41,-1.667,-.84,2.16,3.1,24.26)
@@ -232,8 +232,9 @@ for k in range(158):
  x=random.choice([-1,1])*random.uniform(1.05,2.1)
  r=random.uniform(.016,.067)
  a=random.random()*pi*2
- pts=[(x+r*(u*cos(a)-v*sin(a)),y,z+r*(u*sin(a)+v*cos(a))) for u,v,y in [(-1,0,.012),(0,.43,.018),(1,0,.026),(0,-.48,.013),(0,0,.023)]]
+ pts=[(x+r*(u*cos(a)-v*sin(a)),y,z+r*(u*sin(a)+v*cos(a))) for u,v,y in [(-1,0,0),(0,.43,.006),(1,0,.014),(0,-.48,.001),(0,0,.011)]]
  geom(random.choice([rust,saffron,iron]),pts,[(i,(i+1)%4,4) for i in range(4)])
+exec((here/'viaduct.py').read_text())
 emit()
 bpy.ops.wm.save_as_mainfile(filepath=str(here/'Underpass.blend'))
 bpy.ops.export_scene.gltf(filepath=str(here/'Underpass.glb'),export_format='GLB',export_apply=True)

@@ -37,7 +37,7 @@ await page.route("**/main.js*", async (route) => {
     ),
   });
 });
-await page.goto("http://127.0.0.1:5174");
+await page.goto(process.env.GAME_URL || "http://127.0.0.1:5173");
 await page.waitForFunction(
   () => !document.querySelector("#demo").disabled,
   undefined,
@@ -48,24 +48,20 @@ await page.waitForFunction(() => window.play, undefined, { polling: 100 });
 await page.addStyleTag({
   content: "body>*:not(canvas),body:after{display:none!important}",
 });
-for (const [n, x, y, z, tx, ty, tz, angle] of [
-  [4, -0.6, 0.36, 8.5, -0.64, 0.425, 6.9, 2.32],
-  [5, -0.48, 0.37, 8.59, -0.66, 0.43, 6.9, 2.43],
-  [6, -0.57, 0.32, 8.54, -0.67, 0.4, 6.9, 2.1],
-]) {
-  await page.evaluate(
-    ([x, y, z, tx, ty, tz, angle]) => {
-      window.tick(10);
-      const { camera, hero, renderView, scene } = play;
-      hero.root.rotation.y = angle;
-      camera.position.set(x, y, z);
-      camera.lookAt(tx, ty, tz);
-      camera.fov = 47;
-      camera.updateProjectionMatrix();
-      renderView(scene, camera);
-    },
-    [x, y, z, tx, ty, tz, angle],
-  );
-  await page.screenshot({ path: "/tmp/title" + n + ".jpg", quality: 95 });
-}
+// Keep the eyes at 73% width for the portrait crop of the same shot.
+await page.evaluate(() => {
+  window.tick(30);
+  const { camera, hero, renderView, scene } = play;
+  hero.root.rotation.y = 2.36;
+  for(let k=0;k<90;k++)
+    hero.animate(2+k/90,0,false,0,false,false,false,
+      { turn:0, air:0, sneak:false, gaze:.105 },1/90);
+  camera.position.set(-.57,.32,8.78);
+  camera.lookAt(-.64,.40,6.9);
+  camera.fov = 47;
+  camera.updateProjectionMatrix();
+  renderView(scene, camera);
+});
+assert.deepEqual(errors, []);
+await page.screenshot({ path: process.env.TITLE_OUT || "/tmp/title.jpg", quality: 95 });
 await browser.close();

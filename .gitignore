@@ -22,6 +22,8 @@ __pycache__/
 
 # Local playtest captures and old model snapshots
 /previews/*.jpg
+/previews/*.png
+/references/ginger-tabby-*.png
 /Caitsith-motion.mp4
 /apartment/Apartment.mp4
 /cast/Neighbors.mp4
@@ -30,3 +32,8 @@ __pycache__/
 /cast/alley/before/
 /cast/resident/before/*
 !/cast/resident/before/Neighbors.blend
+
+# New authoring files and staging outputs (existing tracked sources stay tracked)
+*.blend
+/assets/raw/
+/assets/work/

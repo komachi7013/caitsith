@@ -16,8 +16,12 @@ writeFileSync(
   ".groom.bin",
   Buffer.concat([
     Buffer.from(header),
-    ...["position", "color", "skinIndex", "skinWeight"].map((key) =>
-      Buffer.from(a[key].array.buffer),
-    ),
+    // bake.py expects uint16 bone indices and float32 weights, even
+    // when the browser uses packed bytes and normalized short weights.
+    Buffer.from(a.position.array.buffer),
+    Buffer.from(a.color.array.buffer),
+    Buffer.from(Uint16Array.from(a.skinIndex.array).buffer),
+    Buffer.from(Float32Array.from(a.skinWeight.array,
+      value => a.skinWeight.normalized ? value / 65535 : value).buffer),
   ]),
 );

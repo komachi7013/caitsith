@@ -7,13 +7,13 @@ out=Path(__file__).parent/'maps'
 random.seed(57)
 a=Image.new("RGB",(2048,2048),'#1a292c')
 d=ImageDraw.Draw(a)
-def text(x,y,s,n,c='#efe8cf'):
- f=ImageFont.truetype(glob('/System/Library/Fonts/*角*W6.ttc')[0],n)
+def text(x,y,s,n,c='#efe8cf',face='*角*W6'):
+ f=ImageFont.truetype(glob('/System/Library/Fonts/'+face+'.ttc')[0],n)
  d.text((x,y),s,font=f,fill=c,anchor='mm')
 for i,(bg,head,sub) in enumerate([('#165156','月　見　川','T S U K I M I     R I V E R     /     昭和 四十二年 竣工'),('#faf4d8','こもれび駅','K O M O R E B I    S T A T I O N'),('#873a24','朝日ヶ丘　↑','A S A H I G A O K A     /     展 望 の 丘'),('#214335','森の小径　↑','W O O D L A N D    T R A I L'),('#122130','普通　 月見中央','L O C A L     T S U K I M I - C H U O'),('#163538','待 合 室','W A I T I N G    R O O M'),('#182326','05 : 08   普通   月見中央','１番線　　黄 色 い 線 ま で お 下 が り く だ さ い'),('#253644','きっぷうりば','乗 車 券   ／   T I C K E T S')]):
  y=i*256
  d.rounded_rectangle((4,y+4,1019,y+251),12,fill=bg,outline='#bfb6a2',width=5)
- text(512,y+99,head,93,'#ffb756' if i in [4,6] else '#143938' if i==1 else '#fff7dc')
+ text(512,y+99,head,75 if i==6 else 93,'#ffb756' if i in [4,6] else '#143938' if i==1 else '#fff7dc',face=['*明朝*','*丸*','*角*W8','*明朝*','*角*W7','*明朝*','*角*W6','*丸*'][i])
  text(512,y+204,sub,29,'#175252' if i==1 else '#fff8de')
 d.rectangle((1025,0,2047,1023),fill='#ede5ca')
 d.rectangle((1030,10,2040,126),fill='#126165')

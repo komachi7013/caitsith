@@ -214,7 +214,7 @@ if (process.env.STREET) {
   await page.setViewportSize({ width: 1100, height: 700 });
 }
 
-await page.goto("http://127.0.0.1:5174");
+await page.goto(process.env.GAME_URL || "http://127.0.0.1:5174");
 await page.waitForFunction(
   () => !document.querySelector("#demo").disabled,
   undefined,
@@ -268,9 +268,10 @@ const checks = await page.evaluate(async () => {
   let clearance = Infinity;
   const original = fans.find(fan=>fan.name==="Impeller00").parent;
   const demoFans = fans.filter((fan) => fan.parent===original);
-  const porchFans = fans.filter((fan) => fan.parent!==original);
-  if (demoFans.length !== 6 || porchFans.length !== 2)
-    throw new Error("Expected six alley fans and two residential fans, got "+demoFans.length+" and "+porchFans.length);
+  const deliveryFans = fans.filter(fan => fan.parent.name === "DeliveryLane");
+  const porchFans = fans.filter(fan => fan.parent !== original && !deliveryFans.includes(fan));
+  if (demoFans.length !== 6 || deliveryFans.length !== 3 || porchFans.length !== 2)
+    throw new Error(`Unexpected fan counts: alley ${demoFans.length}, delivery ${deliveryFans.length}, porch ${porchFans.length}`);
   for (const fan of porchFans) {
     const match = demoFans.find((o) => o.name === fan.name);
     if (!match || !match.position.equals(fan.position))

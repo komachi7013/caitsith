@@ -8,7 +8,7 @@ const html = read("index.html")
       '<script type="module">' +
       read(file)
         .replace(
-          /\/assets\/(?:hero|Railcar|Dawn|Underpass|Skyline|Asanagi|Yokocho|Tsukimi|Apartment|Neighbors|Sumi|Mugi|Hachi)-[\w-]+\.glb/g,
+          /\/assets\/[\w-]+\.glb/g,
           (path) =>
             "data:model/gltf-binary;base64," +
             readFileSync("dist" + path).toString("base64"),
@@ -17,6 +17,18 @@ const html = read("index.html")
           /\/assets\/(after-rain|daybreak|nocturne|traffic|voices|kitchen|wind|rain|current|leaves)-[\w-]+\.mp3/g,
           (path) =>
             "data:audio/mpeg;base64," +
+            readFileSync("dist" + path).toString("base64"),
+        )
+        .replace(
+          /\/assets\/((?:Hachi|Mugi|Sumi)Face|radiance)-[\w-]+\.png/g,
+          (path) =>
+            "data:image/png;base64," +
+            readFileSync("dist" + path).toString("base64"),
+        )
+        .replace(
+          /\/assets\/[\w-]+\.jpg/g,
+          (path) =>
+            "data:image/jpeg;base64," +
             readFileSync("dist" + path).toString("base64"),
         )
         .replaceAll("</script>", "<\\/script>") +

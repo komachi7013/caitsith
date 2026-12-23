@@ -1,7 +1,10 @@
-import { extension } from "./housing-layout.js";
+import { reusePlanar } from "../planar-reuse.js";
+import { court, laneCenter, extension } from "./housing-layout.js";
 import { mobile } from "../touch.js";
+import { reflectionAtlas, reflectionMix, sampleSky } from "./radiance.js";
+import { aggregate } from "./photo-maps.js";
 import * as T from "three";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import { GLTFLoader } from "../model-loader.js";
 import { Reflector } from "three/addons/objects/Reflector.js";
 import streetURL from "./Tsukimi.glb?url";
 import moistureURL from "./maps/basins.jpg?url&inline";
@@ -10,22 +13,24 @@ import moistureURL from "./maps/basins.jpg?url&inline";
 // A separate 6 x 20 m mask keeps the asphalt cracks and pool edges in place.
 function pavement(scene, mat, basins) {
   const base = Reflector.ReflectorShader;
-  const mirror = new Reflector(new T.PlaneGeometry(138, 138), {
-    textureWidth: mobile ? 512 : 1024,
-    textureHeight: mobile ? 320 : 640,
-    multisample: 0,
-    clipBias: 0.0002,
-    shader: {
-      ...base,
-      vertexShader: base.vertexShader
-        .replace("void main", "varying vec2 ground; void main")
-        .replace("vUv =", "ground=position.xy;vUv ="),
-      fragmentShader: base.fragmentShader
-        .replace(
-          "void main",
-          `
+  const mirror = new Reflector(
+    new T.PlaneGeometry(138, 138).translate(0, -10, 0),
+    {
+      textureWidth: mobile ? 512 : 1024,
+      textureHeight: mobile ? 320 : 640,
+      multisample: 0,
+      clipBias: 0.0002,
+      shader: {
+        ...base,
+        vertexShader: base.vertexShader
+          .replace("void main", "varying vec2 ground; void main")
+          .replace("vUv =", "ground=position.xy;vUv ="),
+        fragmentShader: base.fragmentShader
+          .replace(
+            "void main",
+            `
    varying vec2 ground;
-   uniform sampler2D aggregate, tarMap, basins;
+   uniform sampler2D roadData, aggregate, tarMap, basins;
    uniform float clock;
    uniform vec3 trails[5];
    float ripple(vec2 offset,float age){
@@ -34,19 +39,24 @@ function pavement(scene, mat, basins) {
      return sin(d*137.)*exp(-abs(d)*38.)*max(0.,1.-age*1.45);
    }
    void main`,
-        )
-        .replace(
-          /vec4 base = texture2DProj[^;]+;\s*gl_FragColor[^;]+;/,
-          `
+          )
+          .replace(
+            /vec4 base = texture2DProj[^;]+;\s*gl_FragColor[^;]+;/,
+            `
     vec2 st=(ground+vec2(3.,10.))/vec2(6.,20.);
     vec2 tiles=st*vec2(2.45,8.17);
     vec3 rock=texture2D(tarMap,tiles).rgb;
     vec2 normal=texture2D(aggregate,tiles).xy*2.-1.;
     vec3 mask=texture2D(basins,st).rgb;
-    float wet=smoothstep(.34,.72,mask.r);
+    vec3 chips=texture2D(roadData,ground/1.6).rgb-.5;
+    float basin=mask.r-.15*chips.b-.065*chips.g;
+    float wet=smoothstep(.355,.735,basin);
+    float grit=clamp(.51+chips.g*.86+chips.b*.25,.08,.93);
+    rock*=1.+chips.r*(1.32-.91*wet);
+    normal+=.17*vec2(chips.b,chips.r);
     float fissure=mask.b;
     normal+=.38*(texture2D(aggregate,tiles*.236).xy*2.-1.);
-    vec2 bend=normal*mix(vec2(.025,.057),vec2(.00072,.00122),wet);
+    vec2 bend=normal*mix(vec2(.025,.057),vec2(.00072,.00122),wet)*(.58+.92*grit);
     for(int i=0;i<5;i++){
       vec2 off=ground-trails[i].xy;
       bend+=.017*wet*off/(length(off)+.01)*ripple(off,clock-trails[i].z);
@@ -56,33 +66,48 @@ function pavement(scene, mat, basins) {
     vec2 off=(fract(ground*1.35)-.5)*.741;
     bend+=.009*wet*off/(length(off)+.01)*ripple(off,mod(clock+rnd*7.,4.9));
     vec2 r=vUv.xy/vUv.w+bend;
-    vec2 blur=mix(vec2(.006,.018),vec2(.0005,.0008),wet);
+    vec2 blur=mix(vec2(.0075,.022),vec2(.0005,.001),wet)*(.66+grit);
     vec3 reflected=.4*texture2D(tDiffuse,r).rgb;
     reflected+=.15*(texture2D(tDiffuse,r+blur).rgb+texture2D(tDiffuse,r-blur).rgb+
                  texture2D(tDiffuse,r+blur*vec2(1,-1)).rgb+texture2D(tDiffuse,r+blur*vec2(-1,1)).rgb);
     float slope=abs(cameraPosition.y)/max(.01,length(cameraPosition-vec3(ground.x,0.,-ground.y)));
-    float fresnel=pow(1.-clamp(slope,0.,1.),3.);
+    float fresnel=.02+.98*pow(1.-clamp(slope,0.,1.),5.);
     float grain=clamp(.78+normal.x*.46+normal.y*.34,.18,1.32);
-    float spec=mix(.098+.19*fresnel,.265+.65*fresnel,wet);
-    vec3 surface=rock*(.58-.34*wet)*vec3(.71,.88,1.27)*grain;
-    vec3 color=surface+reflected*spec*mix(grain,1.,wet);
+    // A thin wet film also scatters light at angles away from the mirror peak.
+    float film=pow(1.-clamp(slope,0.,1.),2.);
+    float spec=mix(.053+.19*fresnel,.24+.24*film+.49*fresnel,wet);
+    spec*=mix(1.11,.67,grit*(1.-wet));
+    vec3 surface=rock*(.60-.29*wet)*vec3(.81,.92,1.13)*grain;
+    vec3 color=surface+reflected*spec*(1.-.64*chips.g*(1.-wet))*mix(grain,1.,wet);
     color*=1.-.72*fissure;
     gl_FragColor=vec4(color,1.);
     `,
-        ),
+          ),
+      },
     },
-  });
+  );
+  // The first-floor concrete slabs finish at y=0. Keep wet asphalt
+  // below their top surface so the two materials never compete for depth.
+  mirror.position.y = -0.004;
   mirror.rotation.x = -Math.PI / 2;
   mat.normalMap.anisotropy = 4;
   mat.map.anisotropy = 4;
   const trails = Array.from({ length: 5 }, () => new T.Vector3(0, 0, -20));
   Object.assign(mirror.material.uniforms, {
+    roadData: { value: aggregate },
     aggregate: { value: mat.normalMap },
     tarMap: { value: mat.map },
     basins: { value: basins },
     trails: { value: trails },
     clock: { value: 0 },
   });
+  const reflect = mirror.onBeforeRender;
+  mirror.onBeforeRender = function (renderer, ...args) {
+    if (!renderer.extensions.has("EXT_color_buffer_float"))
+      mirror.getRenderTarget().texture.type = T.UnsignedByteType;
+    reflect.call(this, renderer, ...args);
+  };
+  reusePlanar(mirror);
   scene.add(mirror);
   // Read the same mask once for wet paws. No GPU readback in the game loop.
   const image = basins.image;
@@ -91,25 +116,34 @@ function pavement(scene, mat, basins) {
   cv.height = image.height;
   const ctx = cv.getContext("2d");
   ctx.drawImage(image, 0, 0);
-  const pixels = ctx.getImageData(0, 0, cv.width, cv.height).data;
-  let index = 0,
-    last = -1;
-  return (time, p, speed) => {
-    mirror.material.uniforms.clock.value = time;
+  // Gameplay only tests the red channel against one fixed threshold.
+  // The renderer still samples the original full-resolution texture.
+  const {width, height} = cv;
+  const pixels = ctx.getImageData(0, 0, width, height).data;
+  const wetCells = new Uint8Array(Math.ceil(width * height / 8));
+  for(let i=0;i<width*height;i++)
+    if(pixels[4*i]>142) wetCells[i>>3] |= 1 << (i&7);
+  cv.width = cv.height = 0;
+  let index = 0;
+  const puddleAt = (p) => {
     if (p.y > 0.14 || Math.abs(p.x) >= 4.8 || p.z < -10) return false;
     const col = Math.floor(
-        T.MathUtils.euclideanModulo((p.x + 3) / 6, 1) * cv.width,
+        T.MathUtils.euclideanModulo((p.x + 3) / 6, 1) * width,
       ),
       row = Math.floor(
-        T.MathUtils.euclideanModulo((10 + p.z) / 20, 1) * cv.height,
+        T.MathUtils.euclideanModulo((10 + p.z) / 20, 1) * height,
       );
-    const water = pixels[4 * (col + row * cv.width)] > 142;
-    if (water && time - last > 0.18 && speed > 0.1) {
-      trails[index].set(p.x + ((index % 2) - 0.5) * 0.14, -p.z, time);
-      index = (index + 1) % trails.length;
-      last = time;
-    }
-    return water;
+    const i = col + row * width;
+    return !!(wetCells[i>>3] & (1 << (i&7)));
+  };
+  scene.userData.puddleAt = puddleAt;
+  scene.userData.ripple = (x,z) => {
+    trails[index].set(x, -z, mirror.material.uniforms.clock.value);
+    index = (index + 1) % trails.length;
+  };
+  return (time, p) => {
+    mirror.material.uniforms.clock.value = time;
+    return puddleAt(p);
   };
 }
 
@@ -171,6 +205,24 @@ export async function loadDistrict(scene, fans, glow, extras) {
       ].includes(m.name)
     )
       weathering(m);
+    if (m.name === "Showcase glazing") {
+      m.transparent = true;
+      m.depthWrite = false;
+      m.customProgramCacheKey = () => "vending-pane";
+      m.onBeforeCompile = (shader) => {
+        shader.uniforms.finishAtlas = reflectionAtlas;
+        shader.uniforms.finishLight = reflectionMix;
+        shader.fragmentShader = sampleSky + "\n" + shader.fragmentShader.replace(
+          "#include <opaque_fragment>",
+          `vec3 sight = normalize(vViewPosition);
+           vec3 ray = inverseTransformDirection(reflect(-sight, normal),viewMatrix);
+           float rim = pow(1.-clamp(dot(sight,normal),0.,1.),5.);
+           outgoingLight = .09*outgoingLight+.75*finishRadiance(ray,.14);
+           diffuseColor.a = .075+.40*rim;
+           #include <opaque_fragment>`,
+        );
+      };
+    }
     if (m.name === "Electric signs") m.emissiveIntensity = 2.1;
     if (m.name === "Vending diffuser") m.emissiveIntensity = 1.1;
   });
@@ -181,11 +233,74 @@ export async function loadDistrict(scene, fans, glow, extras) {
     if (o.isMesh && o.name.startsWith("Coffee_")) {
       const m = o.clone();
       m.position.x += 0.78;
-      m.position.z += 33 + extension;
+      m.position.z += 33 + court;
       copies.push(m);
     }
   });
   extras.add(...copies);
+  // Reuse the full-resolution laundry, kitchen, vending machines and fans.
+  // Skip the end walls and roofs so the delivery lane stays continuous.
+  const lane = new T.Group();
+  lane.name = "DeliveryLane";
+  lane.position.z = laneCenter;
+  street.traverse((o) => {
+    if (
+      !o.isMesh ||
+      !/^(East|West|Laundry|Coffee|Spring|Izakaya|Marquees|Condenser|Impeller|Drain|Service|Steel_?service_?racks)/.test(
+        o.name,
+      )
+    )
+      return;
+    if (/^(Condenser|Impeller)/.test(o.name) && o.position.z < -3.35) return;
+    // Fit the last reused facade between the next bay and the market gate.
+    // Its unscaled end at world z=42.15 would seal both first counters.
+    const endBay = /^(East|West)_03_/.test(o.name);
+    function laneCopy() {
+      const copy = o.clone();
+      if (endBay) {
+        const joint = -6.75;
+        copy.scale.z = (joint - (31.86 + extension - laneCenter)) / 5.5;
+        copy.position.z = joint * (1 - copy.scale.z);
+      }
+      return copy;
+    }
+    // The apartment's low parapet becomes a full service wall in this
+    // lane. Reuse the concrete panels with their original Blender UVs.
+    if (/^East_0[23]_Cast/.test(o.name)) {
+      for (const level of [1, 2]) {
+        const panel = laneCopy();
+        panel.position.y += level * 2.42;
+        lane.add(panel);
+      }
+    }
+    const copy = laneCopy();
+    // The original alley terminates in a shutter. Blender batches its
+    // triangles with the shop signs, which still belong on this street.
+    const racks = o.name.startsWith("Steel");
+    if (o.name.startsWith("Marquees") || racks) {
+      const {
+        index,
+        attributes: { position },
+      } = o.geometry;
+      const kept = [];
+      for (let i = 0; i < (index?.count ?? position.count); i += 3) {
+        const a = index ? index.getX(i) : i,
+          b = index ? index.getX(i + 1) : i + 1,
+          c = index ? index.getX(i + 2) : i + 2;
+        if (
+          Math.max(position.getZ(a), position.getZ(b), position.getZ(c)) >=
+          (racks ? -3.51 : -8.2)
+        )
+          kept.push(a, b, c);
+      }
+      if (!kept.length) return;
+      copy.geometry = o.geometry.clone();
+      copy.geometry.setIndex(kept);
+    }
+    if (copy.name.startsWith("Impeller")) fans.push(copy);
+    lane.add(copy);
+  });
+  extras.add(lane);
   street.traverse((o) => {
     if (!o.isMesh || o.position.z > -5.35) return;
     if (o.name.startsWith("Condenser") || o.name.startsWith("Impeller")) {

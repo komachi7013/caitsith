@@ -24,3 +24,22 @@ node test.mjs
 ```
 
 Apartment.mp4 は Chrome のゲーム画面から操作表示を隠した無音の録画。Living.png、Shelf.png、Tea.png は Blender Cycles による静止画。
+
+## 第三章の住宅街と室内を再生成する
+
+リポジトリ直下で実行。文字組みには macOS のヒラギノを使う。部屋の装丁と住宅街の掲示を別々の画像にまとめ、各シーンの中で共有している。
+
+```sh
+uv run --with pillow python scripts/print-home.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P street/housing.py
+/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python-exit-code 1 -P apartment/build.py
+```
+
+掛け時計は Blender で23時に設定。HourHand と MinuteHand の原点を針の軸に置き、実行時には room.setTime が空の時刻から両方の角度を決める。コップと一緒に動く装飾は Mug コレクションに置き、コースターは Tea table 側に残す。ラジオの上の鉢を移動するときは journey/botany.js の indoorPots も合わせる。
+
+第三章を重点的に検証する場合は開発サーバーを起動して次を実行する。
+
+```sh
+GAME_URL=http://127.0.0.1:5173 HOME_TEST=1 FAST=1 node chapter-test.mjs
+GAME_URL=http://127.0.0.1:5173 HOME_TEST=1 FAST=1 CUP_TEST=1 RESUME_ROOM=1 node chapter-test.mjs
+```

@@ -14,7 +14,12 @@ if (!js || !css) throw Error("Vite entry not found");
 const binary = {};
 for (const file of readdirSync("dist/assets")) {
   const ext = file.split(".").pop();
-  const type = { glb: "model/gltf-binary", mp3: "audio/mpeg" }[ext];
+  const type =
+    (file.includes("Face-") || file.startsWith("radiance-")) && ext === "png"
+      ? "image/png"
+      : ext === "jpg" && !file.startsWith("title-")
+        ? "image/jpeg"
+        : { glb: "model/gltf-binary", mp3: "audio/mpeg" }[ext];
   if (type)
     binary[file] =
       "data:" +
@@ -48,7 +53,10 @@ window.fetch=async (input,options)=>{
  if(!asset)return directFetch(input,options);
  const direct=new URL(url);
  direct.searchParams.set("_network","1");
- const online=navigator.onLine!==false;
+ // Immutable GLBs already stored by this installation can be reused.
+ // Retain the bypass URL as a fallback for a missing or stale worker.
+ const cachedModel=url.pathname.endsWith(".glb") && navigator.serviceWorker?.controller;
+ const online=navigator.onLine!==false && !cachedModel;
  const first=online?new Request(direct,request):request;
  const fallback=online?request:new Request(direct,request);
  try {

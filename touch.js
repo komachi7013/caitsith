@@ -1,4 +1,6 @@
-export const mobile = matchMedia("(pointer:coarse), (hover:none)").matches;
+export const mobile =
+  typeof matchMedia === "function" &&
+  matchMedia("(pointer:coarse), (hover:none)").matches;
 export function controls($, press, release, unlock) {
   const stick = $("#stick"),
     dot = stick.firstElementChild;

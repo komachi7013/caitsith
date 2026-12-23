@@ -2,6 +2,15 @@
 from base import *
 folder=Path(__file__).resolve().parent
 from types import SimpleNamespace
+digits=('thumb','index','middle','ring','pinky')
+def pronate(v,e,s,weight):
+ # Apply one field to the skin and to the joint centres in game space.
+ axis=e+np.clip((e[1]-v[:,1])/.23,0,1)[:,None]*[s*.011,-.23,.044]
+ x,y,z=(v-axis).T
+ angle=s*.94*np.clip((e[1]-v[:,1])/.22,0,1)*weight
+ v[:,0]=axis[:,0]+np.cos(angle)*x+np.sin(angle)*z
+ v[:,2]=axis[:,2]+np.cos(angle)*z-np.sin(angle)*x
+
 def character(role):
  alley=folder.parent/'alley'
  home=role=='Home'
@@ -16,6 +25,7 @@ def character(role):
  rise=0 if home else -data['shoes'][:,2].min()*scale+.005
  j=dict(zip(names,coords('joints')))
  pivots={}
+ handbones={}
  transforms={}
  def align(start,end,target,base):
   u=j[end]-j[start];v=np.array(target)
@@ -30,6 +40,14 @@ def character(role):
   e=align(arm,elbow,[s*(.054 if home else .077),-.27,-.032],shoulder)
   h=align(elbow,hand,[s*.012,-.25,.048],e)
   align(hand,mid,[-s*.016,-.17,.013],h)
+  r,d=transforms[hand]
+  for key in ['hand']+[f'{digit}_0{i}' for digit in digits for i in range(1,4)]:
+   name=key+'_'+side
+   dest=('Wrist' if key=='hand' else key.split('_')[0].title()+key[-1]) + ('L' if s>0 else 'R')
+   joint=(r@j[name]+d).reshape(1,3)
+   pronate(joint,e,s,1.)
+   pivots[dest]=joint[0]
+   handbones[name]=dest
   k=align(hip,knee,[-s*.008,-.4,.021],j[hip])
   f=align(knee,foot,[s*.013,-.41,-.021],k)
   transforms[foot]=(np.eye(3),f-j[foot])
@@ -45,28 +63,20 @@ def character(role):
    side=name[-1]
    bone=name.rsplit('_',1)[0]
    if name in ('Root','pelvis','spine_01'):dest='Hips'
+   elif name in handbones:dest=handbones[name]
    elif name in ('neck_01','head'):dest='Head'
    elif name.startswith(('spine','clavicle')):dest='Spine'
    else:
     dest={'upperarm':'Arm','lowerarm':'Elbow','thigh':'Leg','calf':'Knee','foot':'Foot','ball':'Foot'}.get(bone,'Elbow')+('1' if side=='l' else '-1')
     if bone=='ball':name='foot_'+side
-    if name not in transforms:name='hand_'+side
+   if name in handbones:name='hand_'+side
    weights[dest]=weights.get(dest,0)+t
    r,d=transforms.get(name,(np.eye(3),0))
    result+=t[:,None]*(v@r.T+d)
-  # Spread pronation over the forearm, keeping the hand and fingers together.
-  for s in (-1,1):
-   e=pivots['Elbow'+str(s)]
-   f=weights['Elbow'+str(s)]
-   axis=e+np.clip((e[1]-result[:,1])/.23,0,1)[:,None]*[s*.011,-.23,.044]
-   x,y,z=(result-axis).T.copy()
-   y=result[:,1]-e[1]
-   angle=s*.94*np.clip(-y/.22,0,1)*f
-   result[:,0]=axis[:,0]+np.cos(angle)*x+np.sin(angle)*z
-   result[:,2]=axis[:,2]+np.cos(angle)*z-np.sin(angle)*x
-   curl=np.clip((.805-result[:,1])/.08,0,1)*f
-   result[:,0]-=s*.022*curl**2
-   result[:,1]+=.009*curl**2
+  for s,side in [(-1,'r'),(1,'l')]:
+   forearm=weights['Elbow'+str(s)]
+   hand=sum(weights[b] for n,b in handbones.items() if n.endswith('_'+side))
+   pronate(result,pivots['Elbow'+str(s)],s,forearm+hand)
   return result,weights
  def fit(original):
   v,w=retarget('body')

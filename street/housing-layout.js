@@ -2,6 +2,9 @@ import { MathUtils } from "three";
 // The market and service court moved together to leave a continuous route
 // through the residential block, keeping the original 203 interior in place.
 export const extension = 14;
+export const alleyLength = 18;
+export const court = extension + alleyLength;
+export const laneCenter = 54.4;
 export const stairs = {
   x: 2.095,
   foot: 11.8,
@@ -18,6 +21,12 @@ export function stepHeight(z) {
 }
 export function homeRoute(p) {
   const step = (z, text, x = stairs.x) => ({ x, z, text });
+  if (p.z > 13.6 && p.z < 25) {
+    if (p.x > 1 && p.y > .39) return p.y < 1.5
+      ? step(p.y < .95 ? 20.2 : 18.8, "木箱から青い物置の屋根へ跳ぶ",1.86)
+      : step(13.9,"屋根の奥、明かりの漏れる小窓へ",1.86);
+    if (p.z > 20.9) return step(20.7, "直進して外階段へ　または右の木箱から屋根へ",1.86);
+  }
   if (p.y < 2.43) {
     if (p.x < 1.28 && p.z < 12.36)
       return step(12.93, "通りに戻り、外階段の下へ", 0.24);

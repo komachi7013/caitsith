@@ -183,7 +183,7 @@ for j in range(8):
  box(porcelain,-1.763,2.528,z,.133,.338,.731)
 box(warm,-3.193,2.649,-27.754,.3,.219,.301)
 for j in range(6):
- box(cedar,-4.277,.466,-27.73+j*.098,.712,.066,3.647-j*.184)
+ box(cedar,-4.57+j*.111,.466,-27.73,.103,.066,3.647)
 box(cedar,-4.49,.829,-27.75,.073,.721,3.65)
 plaque(-2.419,2.28,-24.78,1.36,.335,5)
 plaque(-1.61,2.484,-27.81,1.316,.311,5,1)
@@ -207,12 +207,14 @@ for x in [.438,1.31,2.182]:
  for j in range(5):post(zinc,x,.506,-31.005-j*.112,.011,.008,6)
 for s in [-1,1]:
  x=s*2.961
- box(teal,x,.878,-28,.059,.064,10)
- for j in range(11):post(teal,x,0,-23-j,.033,.89)
+ for a,b in ([(23,33)] if s>0 else [(23,24.96),(30.64,33)]):
+  box(teal,x,.878,-(a+b)/2,.059,.064,b-a)
+  for j in range(math.ceil(a),int(b)+1):post(teal,x,0,-j,.033,.89)
  if s==1:continue
  for j in range(5):
   box(cedar,-1.829,.603,-32.427+j*.057,.21,1.207,.051)
 plaque(-1.812,1.343,-32.265,1.721,.426,3)
+exec((here/'crossing.py').read_text())
 assembly('Grove')
 bark=material('Bark',tex='japanese_cedar_bark_diff.jpg',bump='japanese_cedar_bark_nor_gl.jpg',strength=.69)
 earth=material('Trail',tex='forest_ground_04_diff.jpg',bump='forest_ground_04_nor_gl.jpg',rough=.86)
@@ -230,20 +232,39 @@ def branch(x,y,z,a,w,h,tilt):
  u=Vector((cos(a),0,sin(a)))*w/2;v=Vector((-sin(a)*sin(tilt),cos(tilt),cos(a)*sin(tilt)))*h
  p=Vector((x,y,z))
  geom(foliage,[p-u,p+u,p+u+v,p-u+v],[(0,1,2,3)],[[(0,0),(1,0),(1,1),(0,1)]])
+def limb(points,radii,n=8):
+ # Transport the cross section through each bend. The ridges stay in
+ # register along the branch, including where it flares into the trunk.
+ pts=[];faces=[];side=None
+ path=list(map(Vector,points))
+ for i,p in enumerate(path):
+  axis=(path[min(i+1,len(path)-1)]-path[max(0,i-1)]).normalized()
+  if side is None:side=axis.orthogonal()
+  side=(side-axis*side.dot(axis)).normalized()
+  up=axis.cross(side)
+  for j in range(n):
+   a=2*pi*j/n
+   radius=radii[i]*(1+.074*sin(3*a+i*.36)+.037*cos(5*a))
+   pts.append(p+radius*(side*cos(a)+up*sin(a)))
+   if i:
+    l=i*n;k=l-n
+    faces.append((k+j,k+(j+1)%n,l+(j+1)%n,l+j))
+ faces.extend([tuple(reversed(range(n))),tuple(range(len(pts)-n,len(pts)))])
+ geom(bark,pts,faces,smooth=True)
 def tree(x,z,h,r):
  t=random.random()*pi*2
  def at(u):return (x+cos(t)*u*.51,h*u,z+sin(t)*u*.51)
- pipe(bark,[(x,-.13,z),at(.1),at(.43),at(.7),at(.925)],r,12)
+ limb([(x,-.13,z),at(.046),at(.14),at(.43),at(.7),at(.925)],[r*1.83,r*1.17,r,r*.76,r*.48,r*.11],12)
  for j in range(6):
   a=j*1.047+t
-  pipe(bark,[(x,.54,z),(x+.33*cos(a),.131,z+.33*sin(a)),(x+.87*cos(a),-.062,z+.87*sin(a))],r*.59,7)
+  limb([(x,.54,z),(x+.33*cos(a),.131,z+.33*sin(a)),(x+.87*cos(a),-.062,z+.87*sin(a))],[r*.85,r*.56,r*.09],7)
   u=.32+j*.093
   p=Vector(at(u));d=Vector((cos(a),0,sin(a)))
   q=p+d*(1.07+random.random()*.56)+Vector((0,h*.174,0))
-  pipe(bark,[p,p.lerp(q,.52)-Vector((0,.31,0)),q],r*.42,8)
+  limb([p,p.lerp(q,.52)-Vector((0,.31,0)),q],[r*.44,r*.29,r*.137])
   for k in [-1,1]:
    v=q+Vector((cos(a+k*.89),.6+random.random()*.69,sin(a+k*.89)))
-   pipe(bark,[q-d*.13,v],r*.17,6)
+   limb([q,v],[r*.146,r*.024],6)
    for l in range(3):branch(*q.lerp(v,.33),a+l*2.1,2.66,2.43,.71+l*.41)
  for j in range(5):branch(*at(.814),j*1.256+t,3.25,2.98,.69)
 for s in [-1,1]:
@@ -262,7 +283,7 @@ for s in [-1,1]:
   z=-33.95-1.97*j
   x=s*random.uniform(3.94,4.91)
   h=random.uniform(2.05,3.84)
-  pipe(bark,[(x,-.09,z),(x-s*.27,1.36,z-.14),(x-s*1.46,h,z-.54),(x-s*2.18,h+.21,z+.12)],.074,7)
+  limb([(x,-.09,z),(x-s*.27,1.36,z-.14),(x-s*1.46,h,z-.54),(x-s*2.18,h+.21,z+.12)],[.136,.086,.049,.014],7)
   for k in range(6):
    branch(x-s*(.96+.267*k),h-.33,z+random.uniform(-.48,.48),k*.98,2.14,1.96,1.21)
   for k in range(7):
@@ -284,7 +305,47 @@ for j in range(14):
  a=pi*j/14
  pipe(bark,[(u,.226+.333*sin(a)+.013*sin(u*2+j),-45.30+.329*cos(a)+.025*cos(j+u)) for u in [-3.52,-2,-.72,.43,2.1,3.44]],.016,5)
 for s in [-1,1]:
- pipe(bark,[(s*2.69,.23,-45.27),(s*3.14,.62,-45.11),(s*3.32,.83,-45.37)],.093)
+ limb([(s*2.69,.23,-45.27),(s*3.14,.62,-45.11),(s*3.32,.83,-45.37)],[.174,.086,.037])
+# Curled leaf litter, moss colonies and fallen twigs. Use a separate seed
+# so variation here never repositions the surrounding mountain ridges.
+litter=random.Random(346)
+for i in range(416):
+ x=litter.uniform(-3.31,3.31);z=litter.uniform(-48,-35.8)
+ if abs(x)<.76 and i%4:continue
+ a=litter.random()*pi*2
+ r=litter.uniform(.032,.09)
+ def leaf(u,v,h):return (x+r*(u*cos(a)-v*sin(a)),.004+r*h,z+r*(u*sin(a)+v*cos(a)))
+ pts=[leaf(u,v,h) for u,v,h in [(-1,0,.09),(-.33,.43,.18),(.41,.35,.26),(1,0,.1),(.41,-.35,.16),(-.33,-.43,.25),(0,0,0)]]
+ geom(litter.choice([moss,cedar,grass]),pts,[(k,(k+1)%6,6) for k in range(6)])
+ if i%7==0:
+  limb([leaf(-1,0,.1),leaf(-2,.5,.08),leaf(-4,.2,.09)],[.009,.007,.002],5)
+# Match the two high sections of first-light.js. Branches grow outward
+# from the saddle and root inside the main trunk, even at oblique angles.
+for x,w,sign in [(-2.61,1.78,-1),(1.54,3.82,1)]:
+ def onLog(t):
+  return Vector((x+sign*w*(t-.5),.38+.36*sin(t*pi*.93)+.053*sin(t*14),-45.30+.091*cos(t*9)))
+ limb([onLog(j/12) for j in range(13)],[.186-.064*j/12 for j in range(13)],12)
+ for j in range(round(w*2.8)):
+  t=.093+.85*j/round(w*2.8)
+  a=onLog(t)
+  dx=sign*litter.uniform(.19,.43)
+  h=litter.uniform(.31,.68)
+  knee=a+Vector((dx*.31,h*.61,.13*sin(j*4)))
+  tip=a+Vector((dx,h,.18*cos(j*3)))
+  limb([a,knee,tip],[.078,.049,.021],7)
+  limb([knee,knee+Vector((-.026*sign,.114,.078)),knee+Vector((-.126*sign,.192,.103))],[.033,.019,.006],6)
+  # Small sprays of leaves grow from some live side shoots.
+  if j%3:
+   for k in range(3):branch(*tip,j+k*2.08,.48,.358,.92)
+for j in range(112):
+ x=litter.uniform(-3.3,3.3)
+ a=.57+.74*sin(x*3)+litter.uniform(-.24,.24)
+ if abs(x)<.85 or a<.17:continue
+ p=Vector((x,.222+.337*cos(a),-45.3+.337*sin(a)))
+ w=litter.uniform(.022,.073)
+ pts=[p+Vector((w*cos(k*pi/3),-.6*w*sin(k*pi/3)*sin(a),.6*w*sin(k*pi/3)*cos(a))) for k in range(6)]
+ pts.append(p+Vector((0,.034*cos(a),.034*sin(a))))
+ geom(moss,pts,[(k,6,(k+1)%6) for k in range(6)],smooth=True)
 for h in [.46,.581,.704]:box(ochre,-2.15,h,-39,.188,.066,.217)
 box(cedar,-2.15,.817,-39,.171,1.634,.183)
 plaque(-2.15,1.331,-38.885,1.906,.456,2)
@@ -305,10 +366,16 @@ for j,col in enumerate(['687a68','697d87','798892']):
    pts.append((x*1.29,-1.4+v/6*(h+1.75),-73-j*11-v*1.58))
  grid(ridge,pts,143)
 for s in [-1,1]:
- for j in range(6):
+ for j in range(7):
   x=s*(2.52+j*1.391);z=-58.33-j*.39
-  box(cedar,x,.37,z,.082,.833,.09)
-  for y in [.36,.667]:pipe(cedar,[(x,y,z),(x+s*1.39,y,z-.39)],.035,6)
+  base=height(x,z)
+  box(cedar,x,base+.365,z,.108,.926,.113)
+  box(iron,x,base+.827,z,.121,.025,.129)
+  if j==6:continue
+  end=height(x+s*1.391,z-.39)
+  for y in [.36,.667]:
+   pipe(cedar,[(x,base+y,z),(x+s*1.391,end+y,z-.39)],.041,8)
+   pipe(zinc,[(x,base+y,z+.05),(x,base+y,z+.069)],.019,6)
 # Prototypes are instanced at runtime for the large field.
 assembly('Wildflower')
 pipe(grass,[(0,0,0),(.03,.24,.024),(.071,.437,.043)],.0045,5)
@@ -317,10 +384,17 @@ for j in range(12):
  a=j*pi/6
  geom(petal,[(.071+r*cos(a)-w*sin(a),y,.043+r*sin(a)+w*cos(a)) for r,w,y in [(.015,0,.448),(.047,-.012,.44),(.064,-.008,.434),(.066,.008,.434),(.043,.011,.447)]],[(0,1,2,3,4)])
 assembly('Foxtail')
-pipe(grass,[(0,0,0),(.013,.25,0),(.084,.48,0)],.004,5)
-for j in range(9):
- x=.082+j*.006;y=.47+j*.012
- pipe(seed,[(x,y,0),(x+.015,y+.032,(-1)**j*.013)],.008,5)
+# A curved rachis with overlapping, tapered spikelets and fine awns.
+def stem(t):return Vector((.084+.042*t+.016*t*t,.48+.137*t-.021*t*t,.013*t))
+pipe(grass,[(0,0,0),(.013,.25,0),(.045,.38,0),stem(0),stem(.5),stem(1)],.0023,5)
+for j in range(29):
+ t=j/29;a=j*2.4
+ base=stem(t)
+ axis=Vector((cos(a),-.36*cos(a),sin(a)))
+ width=Vector((-sin(a),0,cos(a)))*(.0036+.002*sin(pi*t))
+ mid=base+axis*(.008+.004*sin(pi*t))+Vector((.004,.01,0))
+ tip=mid+Vector((.006,.013,0))+axis*.003
+ geom(seed,[base,mid-width,mid+axis*.003,mid+width,tip,tip+axis*.008+Vector((.009,.022,0))],[(0,1,2),(0,2,3),(1,4,2),(2,4,3),(2,5,4)],smooth=True)
 assembly('Fern')
 for j in range(8):
  a=j*.785

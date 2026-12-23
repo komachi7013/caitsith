@@ -23,6 +23,7 @@ white=material('Porcelain','f3ebe1',light=.28)
 def rod(m,x,y,z,r,h,n=10):pipe(m,[(x,y,z),(x,y+h,z)],r,n)
 def hoop(m,x,y,z,r,t,n=32):
  pipe(m,[(x+r*cos(i*2*pi/n),y,z+r*sin(i*2*pi/n)) for i in range(n)],t,6,True)
+exec((here/'roof-detail.py').read_text())
 def facade(x,z,w,d,h,k,near=False):
  bottom=-14
  box(dark,x,(h+bottom)/2,z,w,h-bottom,d)
@@ -56,6 +57,12 @@ for s in [-1,1]:
    if z<6 and row==0:h=random.uniform(0,10)
    facade(x,z,w,d,h,random.randrange(12),row==0 and z>4)
    box(steel,x,h+.67,z,w*.48,1.34,d*.52)
+   if row<2:
+    for q in [-1,1]:
+     for j in range(4):
+      box(iron,x+q*(w*.24+.006),h+.396+j*.19,z,.044,.059,d*.393)
+     box(iron,x+q*.295*w,h+.068,z,.094,.136,d*.614)
+   crowns(x,z,w,d,h,row,col)
    if random.random()<.56:
     box(random.choice([amber,ice]),x,h-.34,z+d/2+.036,w,.06,.05)
     rod(steel,x,h+1,z,.06,2.8)
@@ -65,8 +72,8 @@ for s in [-1,1]:
     box(steel,X,h-3.64,z,.22,6,1.56)
     decal(sign,X-s*.12,h-3.64,z,1.54,5.97,(random.randrange(8)*128,1536,128,512),-s)
     for m in range(3):
-     box(metal,x+1.7,h+.43,z+m-1,1,.73,.8)
-     rod(dark,x+1.7,h+.8,z+m-1,.32,.03,12)
+     box(metal,x+1.7,h+.395,z+m-1,1,.79,.8)
+     rod(dark,x+1.7,h+.789,z+m-1,.32,.03,12)
  # streetlights and painted junctions below
  X=s*8.6
  box(dark,X,-14.09,29,6,.18,68)
@@ -129,22 +136,18 @@ for i,f in enumerate(roofs):
    for j in range(4):box(yellow,s*(2.22-.19*j),y+.009,b+.21,.102,.014,.27)
  if i<6:box(yellow,0,y+.008,b+.127,4.86,.011,.069)
  if i==4:
+  # Keep the sign clear of the cistern's feet and its ladder.
+  z+=1.12
   box(steel,-3.44,y+.69,z,3.55,1.38,.21)
+  for q in [-1,1]:
+   box(iron,-3.44,y+.69+q*.55,z+.114,3.58,.041,.089)
+   box(iron,-3.44+q*1.76,y+.69,z+.114,.041,1.38,.089)
   decal(sign,-3.44,y+.79,z+.109,3.47,.87,(1024,1536,1024,256))
-# Fire stairs
-for j in range(9):
- y=4.04-j*.485;z=12.77-j*.72
- box(steel,0,y-.255,z,4.95,.51,.72)
- box(metal,0,y-.033,z,4.95,.066,.74)
- for k in range(7):box(dark,0,y+.002,z+.3-k*.1,4.91,.004,.032)
- box(yellow,0,y+.004,z-.33,4.93,.008,.06)
- for s in [-1,1]:
-  rod(blue,s*2.27,y-.12,z,.041,1.25)
-  if j%3==0:box(ice,s*2.27,y+.17,z,.096,.092,.096)
-for s in [-1,1]:
- for h in [.6,1.1]:pipe(blue,[(s*2.27,4.32+h,13.21),(s*2.27,h+.06,6.88)],.045)
+assembly('FireEscape')
+stair_flight(roofs[-1])
 assembly('Conditioners')
 def condenser(x,y,z):
+ compressor(x,y,z)
  for s in [-1,1]:
   box(wall,x+s*.47,y+.069,z,.19,.138,.85)
   box(dark,x+s*.47,y+.16,z,.108,.055,.68)
@@ -156,15 +159,30 @@ def condenser(x,y,z):
  decal(ink,x+.49,y+.984,z+.312,.346,.088,(1024,1792,1024,256))
  X=x-.184;Y=y+.669;Z=z+.317
  pipe(dark,[(X,Y,Z-.015),(X,Y,Z)],.443,48)
- for j in range(5):
-  t=j*2*pi/5
-  vs=[(X+r*cos(t+v),Y+r*sin(t+v),Z+.013) for r,v in [(.05,0),(.39,.1),(.413,.52),(.35,.92),(.06,.5)]]
-  geom(steel,vs,[(0,1,2,3,4)])
- pipe(metal,[(X,Y,Z+.015),(X,Y,Z+.039)],.079,20)
- for j in range(9):ring(metal,X,Y,Z+.047,.102+j*.043,.005 if j<8 else .013,36)
+ # Deep shroud with captive grille and recessed swept blades.
+ for j in range(3):
+  vs=[];faces=[]
+  for i in range(17):
+   for k in range(7):
+    u=k/6;t=i/16
+    a=j*2*pi/3+.66*t*t+(.49+.5*t)*u
+    r=.05+t*(.37-.025*(2*u-1)**4)
+    vs.append((X+r*cos(a),Y+r*sin(a),Z+.016+.012*(1-2*u)*t))
+    q=i*7+k
+    if k*i:faces.append((q-8,q-1,q,q-7))
+  geom(steel,vs,faces,smooth=True)
+ for k in range(4):ring(paint,X,Y,Z+.012*k,.446,.009,64)
+ pipe(metal,[(X,Y,Z),(X,Y,Z+.06)],.079,24)
+ for j in range(13):ring(metal,X,Y,Z+.047,.083+j*.03,.004 if j<12 else .012,56)
  for j in range(6):
   t=pi*j/6
-  pipe(metal,[(X+s*.439*cos(t),Y+s*.439*sin(t),Z+.055) for s in [-1,1]],.006,5)
+  pipe(metal,[(X+s*.443*cos(t),Y+s*.443*sin(t),Z+.053) for s in [-1,1]],.006,6)
+ for u in [-1,1]:
+  for v in [-1,1]:
+   a=x+u*.681;b=y+.666+v*.449
+   pipe(steel,[(a,b,z+.3),(a,b,z+.323)],.014,6)
+   box(dark,a,b,z+.323,.014,.003,.002)
+   pipe(metal,[(x+u*.47,y+.135,z+v*.366),(x+u*.47,y+.177,z+v*.366)],.026,6)
  for j in range(2):
   a=x+.51-j*.15
   pipe(blue,[(a,y+.52,z-.31),(a,y+.52,z-.48),(a,y+.43,z-.58),(a,y+.06,z-.58),(a,y+.06,z-1.18),(a,y-.01,z-1.22)],.033)
@@ -180,7 +198,8 @@ def cistern(x,y,z):
    pipe(steel,[(a,y+.27,b),(x-s*.73,y+1.46,b)],.033)
    pipe(steel,[(a,y+.27,b),(a,y+1.46,z-v*.73)],.033)
   box(steel,x,y+1.52,z+s*.73,2.22,.15,.18)
- rod(paint,x,y+1.59,z,1.14,2.36,64)
+ tank_fittings(x,y,z)
+ rod(tankskin,x,y+1.59,z,1.14,2.36,64)
  for j in range(7):hoop(metal,x,y+1.61+j*.386,z,1.144,.031,48)
  for j in range(12):
   a=j*pi/6
@@ -206,11 +225,12 @@ cistern(-3.51,5.71,23.87)
 assembly('Aerials')
 for i,x in [(1,2.81),(3,-2.86),(4,2.46)]:
  f=roofs[i];y=f['y'];z=(f['front']+f['edge'])/2
+ antenna_base(x,y,z)
  box(wall,x,y+.145,z,.76,.29,.76)
  rod(metal,x,y+.29,z,.046,4.73)
  for s in [-1,1]:
   pipe(steel,[(x,y+3,z),(x+s*.8,y+.03,z+s*1.41)],.011,5)
-  pipe(dark,[(x+.076,y+.28,z),(x+.076,y+3.42,z),(x+.14,y+3.55,z)],.016)
+  if s==1:pipe(dark,[(x+.076,y+.28,z),(x+.076,y+3.42,z),(x+.14,y+3.55,z)],.016)
  for h in [3.53,4.55]:
   pipe(metal,[(x-.6,y+h,z+.48),(x+.6,y+h,z-.48)],.021)
   for j in range(10):
@@ -229,7 +249,16 @@ for i,x in [(1,2.81),(3,-2.86),(4,2.46)]:
 for j in range(3):
  x=-2.35-j*.286
  pipe(blue,[(x,5.115,17.2),(x,5.37,17.2),(x,5.52,17.36),(x,5.52,20.62),(x,5.37,20.78),(x,5.115,20.78)],.098,16)
- for z in [17.47,18.42,19.4,20.45]:pipe(metal,[(x,5.52,z),(x,5.52,z+.083)],.119,16)
+ for z in [17.47,18.42,19.4,20.45]:
+  pipe(metal,[(x,5.52,z),(x,5.52,z+.083)],.119,16)
+  for s in [-1,1]:
+   rod(iron,x+s*.117,5.207,z+.041,.012,.324,6)
+   anchor(x+s*.117,5.513,z+.041)
+  box(iron,x,5.388,z+.041,.263,.035,.113)
+for z in [17.511,18.461,19.441,20.491]:
+ box(wall,-2.636,5.168,z,.997,.076,.211)
+box(steel,-2.232,5.509,18.954,.031,.168,.592)
+placard(-2.214,5.509,18.954,.58,.149,3,1)
 emit()
 bpy.ops.wm.save_as_mainfile(filepath=str(here/'Skyline.blend'))
 bpy.ops.export_scene.gltf(filepath=str(here/'Skyline.glb'),export_format='GLB',export_apply=True)

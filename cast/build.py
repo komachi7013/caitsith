@@ -1,9 +1,11 @@
 """Tsukimi original wardrobe, face fitting, armatures and game export."""
 from pathlib import Path
+import json, os, hashlib
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 from base import *
-from resident.fit import character
+from resident.fit import character,digits
+from anatomy import sculpt_head,refine,drape
 exec((Path(__file__).resolve().parents[1]/'primitives.py').read_text())
 from mathutils import Quaternion
 tiles=tar=wall=None
@@ -47,13 +49,13 @@ def morph(obj,states):
 def attach(name):
  # Fit texture cards to the deformed head using the supplied barycentric anchors.
  data=(source/(name+'.mhclo')).read_text().split('verts 0')[1].strip().splitlines()
- vs=[];bt=[];fs=[];tex=[];tc=[]
+ vs=[];bt={key:[] for key in ('Brow','Concern')};fs=[];tex=[];tc=[]
  for row in data:
   t=row.split()
   if len(t)!=9:break
   w=np.array(t[3:6],float);ids=list(map(int,t[:3]))
   vs.append(w@a[ids]+np.array(t[6:],float)*k)
-  bt.append(w@states['Brow'][ids])
+  for key in bt:bt[key].append(w@states[key][ids])
   x,y,z=vs[-1]
   if name=='bob02' and z>0 and x<.025:
    t=min(1,(.025-x)/.03)*min(1,z/.06)*math.exp(-((y-1.617)/.061)**2)*min(1,max(0,(x+.094)/.055))
@@ -76,7 +78,7 @@ def attach(name):
  m.node_tree.links.new(next(node for node in nodes if node.type=='TEX_IMAGE').outputs['Alpha'],nodes['Principled BSDF'].inputs['Alpha'])
  geom(m,vs,fs,tex,smooth=True)
  emit()
- if name=='eyebrow001':morph(collection.objects[-1],{'Brow':bt})
+ if name=='eyebrow001':morph(collection.objects[-1],bt)
 def skinpatch():
  hidden=resident.data['bodyHidden']
  ff=[f for f in faces if all(not hidden[i] and a[i,1]>.115 for i,j in f)]
@@ -120,9 +122,10 @@ def face():
    u=random.uniform(-.061,.061);h=random.uniform(1.508,1.538)+.018*(u/.061)**2
    v,n,_,_=bvh.ray_cast((u,h,.145),(0,0,-1),.102)
    if v and n.z>.2:pipe(stubble if i%8 else thread,[v,v+n*.0005+Vector((0,-.00078,0))],.00021,3)
-  surface(oat,lambda u,t:(.091*sin(u),1.663+.043*t+.004*sin(3*u),-.016+.114*cos(u)+.002*sin(t*14)))
-  for y in [1.67,1.698]:loop(navy,0,y,-.016,.092,.116,.0011)
-  oval(oat,0,1.677,-.137,.028,.021,.022)
+  # Fit the band over the occipital curve, keeping the forehead edge fixed.
+  surface(oat,lambda u,t:(.095*sin(u),1.663+.043*t+.004*sin(3*u),-.026+.124*cos(u)+.002*sin(t*14)))
+  for y in [1.67,1.698]:loop(navy,0,y,-.026,.096,.126,.0011)
+  oval(oat,0,1.677,-.157,.028,.021,.022)
  if role=='Home':
   pipe(brass,[(-.01,1.627,.096),(0,1.63,.1),(.01,1.627,.096)],.0013)
  for s in [-1,1]:
@@ -153,6 +156,17 @@ def loft(m,rows,wrinkle=.002,folds=()):
 def casual():
  newpart('Spine')
  for mat,vs,fs,tc,w in resident.outfit():
+  drape(vs,fs,mat)
+  # Give the joined sleeve head clearance over the moving clavicle.
+  if mat=='Ochre':
+   x,y,z=vs.T
+   y+=.006*np.exp(-((abs(x)-.111)/.065)**2)*np.clip((y-1.39)/.059,0,1)
+  if mat in ('Parka','Workwear','Ochre'):
+   x,y,z=vs.T
+   seam=np.clip((abs(x)-.16)/.04,0,1)
+   height=1.25 if mat!='Parka' else .876
+   band=np.exp(-((y-height)/.057)**2)*seam
+   z+=.0028*band*np.sin(141*y+27*x)*np.sign(z+.016)
   normal='Weave_n.jpg' if role=='Home' else None if mat in ('Runners','Clogs') else mat+'_n.jpg'
   geom(material(mat,tex=mat+'.jpg',bump=normal,strength=.55,rough=.78 if normal else .53),vs,fs,tc,smooth=True)
   emit()
@@ -181,8 +195,24 @@ def casual():
  for s in (-1,1):
   newpart('Foot' +str(s))
   x,_,z=resident.pivots['Foot'+str(s)]
-  loft(oat,[(.002,x,z+.058,.001,.001),(.003,x,z+.058,.046,.112),(.009,x,z+.059,.054,.127),(.028,x,z+.06,.055,.129),(.043,x,z+.057,.054,.119),(.058,x,z+.024,.049,.085),(.088,x,z,.043,.061),(.126,x,z,.039,.048),(.183,x,z,.038,.043)],.0006)
+  upper=loft(oat,[(.002,x,z+.058,.001,.001),(.003,x,z+.058,.046,.112),(.009,x,z+.059,.054,.127),(.028,x,z+.06,.055,.129),(.043,x,z+.057,.054,.119),(.058,x,z+.024,.049,.085),(.088,x,z,.043,.061),(.126,x,z,.039,.048),(.183,x,z,.038,.043)],.0006)
   for i in range(3):loop(oat,x,.116+.005*i,z,.039,.049,.0025)
+  # Soft rubber outsole, welt and stitched vamp on the ankle slippers.
+  loft(black,[(.001,x,z+.058,.044,.108),(.003,x,z+.059,.054,.127),
+              (.012,x,z+.059,.055,.13),(.016,x,z+.059,.054,.128)],.00018)
+  loop(oat,x,.017,z+.059,.055,.129,.0018)
+  # Raised U-shaped apron seam and recessed stitches use the same
+  # surface function as the upper, including its asymmetric folds.
+  def vamp(t,offset):
+   a=t*1.58
+   px,py,pz=upper(a,.505+.13*abs(t)**1.7)
+   return px+offset*sin(a),py+offset*.5,pz+offset*cos(a)
+  pipe(leather,[vamp(i/36,.0009) for i in range(-36,37)],.00165,6)
+  for i in range(-17,18):
+   pipe(thread,[vamp((i+q)/18,.0024) for q in (-.29,0,.29)],.00061,5)
+  for angle in [-1.54,1.54]:
+   pipe(leather,[upper(angle-.12*i/12,.635+.275*i/12) for i in range(13)],.0016,6)
+  loop(leather,x,.025,z+.06,.055,.129,.00145)
 def rigging():
  data=bpy.data.armatures.new(role)
  rig=bpy.data.objects.new(role,data);scene.collection.objects.link(rig)
@@ -200,6 +230,15 @@ def rigging():
   bone('Eye'+q,(.031*s,1.625,.066),'Head')
   bone('Arm'+q,(s*.202,1.393,0),'Spine')
   bone('Elbow'+q,(s*.243,1.119,-.013),'Arm'+q)
+  side='L' if s>0 else 'R'
+  wrist='Wrist'+side
+  bone(wrist,resident.pivots[wrist],'Elbow'+q)
+  for digit in digits:
+   parent=wrist
+   for i in range(1,4):
+    name=digit.title()+str(i)+side
+    bone(name,resident.pivots[name],parent)
+    parent=name
   bone('Leg'+q,(s*.098,.867,0),'Hips')
   bone('Knee'+q,(s*.101,.467,.012),'Leg'+q)
   bone('Foot'+q,(s*.102,.095,0),'Knee'+q)
@@ -238,21 +277,50 @@ def rigging():
      if h:obj.vertex_groups[2+int(v.co.x>0)].add([v.index],h,'REPLACE')
     if 1-f-h>0:obj.vertex_groups[1].add([v.index],1-f-h,'REPLACE')
  return rig
+library=Path(os.environ.get("CAITSITH_ASSET_DIR","~/work/assets")).expanduser()
+catalog=json.loads((here.parent/'assets-manifest.json').read_text())
+def expression(name):
+ entry=catalog['mh-'+name]
+ path=library/entry['path']
+ if hashlib.sha256(path.read_bytes()).hexdigest()!=entry['sha256']:raise ValueError(path)
+ return delta(name,path.parent)
+def paired(part,action):
+ return sum(expression(part+'-'+side+'-'+action) for side in ('left','right'))
+expressions={
+ 'SoftEyes':paired('eye','slit'),
+ 'WideEyes':paired('eye','opened-up'),
+ 'Concern':paired('eyebrows','inner-up')+.39*expression('mouth-depression'),
+ 'Press':expression('mouth-compression')
+}
 rigs=[]
 for role in ['Cook','Home','Walk']:
  a,k=head(role)
  states={'Blink':k*(delta('eye-left-closure')+delta('eye-right-closure')),'Brow':k*(delta('eyebrows-left-up')+delta('eyebrows-right-up')),'Smile':k*delta('mouth-corner-puller'),'Speak':k*delta('mouth-open')}
+ states.update({name:k*d for name,d in expressions.items()})
  skin=material(role+' skin',tex=role+'.jpg',rough=.54)
  skin.node_tree.nodes['Principled BSDF'].inputs['Subsurface Weight'].default_value=.062
  bind={}
  weights={}
  resident=character(role)
  a,bodyweights=resident.fit(a)
+ sculpt_head(a,role)
+ if role=='Home':
+  # Leave the actual neck and visible forearms untouched.
+  x,y,z=a.T
+  inset=np.clip((abs(x)-.048)/.032,0,1)*np.exp(-((y-1.457)/.05)**2)
+  y-=.012*inset
+  z-=.008*inset*np.sign(z+.022)
  face()
  casual()
  emit()
  rig=rigging();rig.location.x=(len(rigs)-1)*.84;rigs.append(rig)
-bpy.ops.export_scene.gltf(filepath=str(here/'Neighbors.glb'),export_format='GLB',export_apply=False,export_animations=False,export_yup=True,export_morph=True,export_morph_normal=True)
+for body in [o for o in scene.objects if o.type=="MESH" and o.active_material.name.endswith(" skin")]:refine(body)
+# Keep the original studio coiffures editable, but ship the new card set
+# separately so the crowd never loads two unused styles or their textures.
+for obj in scene.objects:
+ obj.select_set(not (obj.type=='MESH' and obj.active_material.name.startswith(('short03','bob02','Chestnut'))))
+bpy.ops.export_scene.gltf(filepath=str(here/'Neighbors.glb'),use_selection=True,export_format='GLB',export_apply=False,export_animations=False,export_yup=True,export_morph=True,export_morph_normal=True,export_try_sparse_sk=True)
+if '--game-only' in sys.argv:sys.exit(0)
 assembly('Studio')
 box(navy,0,1,-1,10,5,.12)
 box(jeans,0,-.02,0,10,.04,6)
@@ -282,10 +350,16 @@ for rig in rigs:
    key('Foot'+q,-bend*.5-.37*swing+.21*feed)
    key('Arm'+q,.31*swing-.64*feed-.48*surprise,0,side*(.09+.15*weight))
    key('Elbow'+q,-.14-.39*feed-1.12*surprise)
+   suffix='L' if side>0 else 'R'
+   key('Wrist'+suffix,-.09*swing-.2*feed,side*.17*feed,side*.11*surprise)
+   for n,digit in enumerate(digits):
+    flex=(.12+.038*n+.05*swing+.23*feed)*(1-.82*surprise)
+    for i,gain in enumerate((.78,1,.55),1):
+     key(digit.title()+str(i)+suffix,0,0,-side*flex*gain)
   for obj in rig.children:
    if not obj.data.shape_keys:continue
    for kf in obj.data.shape_keys.key_blocks[1:]:
-    kf.value={'Smile':.54*feed,'Brow':.85*surprise,'Speak':.18*weight,'Blink':.76 if frame==23 else 0}[kf.name]
+    kf.value={'Smile':.54*feed,'Brow':.85*surprise,'Speak':.18*weight,'Blink':.76 if frame==23 else 0,'WideEyes':.33*surprise,'SoftEyes':.3*feed}.get(kf.name,0)
     kf.keyframe_insert('value',frame=frame)
 scene.frame_set(1)
 scene.world=bpy.data.worlds.new('After midnight')

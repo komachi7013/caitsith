@@ -12,6 +12,11 @@ scene.frame_end=len(sample['clips'])
 last={}
 for frame,row in enumerate(sample['clips'],1):
  poses={}
+ for name,values in row.get('lids',{}).items():
+  keys=bpy.data.objects[name].data.shape_keys.key_blocks
+  for key,weight in values.items():
+   keys[key].value=weight
+   keys[key].keyframe_insert(data_path='value',frame=frame)
  for name,values in zip(sample['names'],row['matrices']):
   g=Matrix([values[k:k+4] for k in range(0,16,4)]).transposed()
   g[1][3]+=row['height']

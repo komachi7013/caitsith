@@ -29,6 +29,11 @@ basins=nodes.new('ShaderNodeTexImage');basins.image=image('basins.jpg');basins.l
 sep=nodes.new('ShaderNodeSeparateColor');sep.location=(-415,-440)
 link(uv.outputs[0],basins.inputs[0]);link(basins.outputs[0],sep.inputs[0]);link(sep.outputs[1],nodes.get('Principled BSDF').inputs['Roughness'])
 mats=[black,red,blue,steel,edge,bronze]
+sleeve=material('Drink labels',rough=.28,light=.34,tex='machines.jpg')
+equipment=material('Equipment print',rough=.58,tex='machines.jpg')
+shield=material('Showcase glazing','9ec2df',rough=.14)
+shield.node_tree.nodes.get('Principled BSDF').inputs['Alpha'].default_value=.095
+shield.surface_render_method='BLENDED'
 def vend(z,redCabinet):
  assembly('Coffee' if redCabinet else 'Spring')
  shell=red if redCabinet else cream
@@ -48,29 +53,73 @@ def vend(z,redCabinet):
   box(cool,-2.213,y+.331,z,.045,.014,1.155)
   box(cool,-2.114,y+.105,z,.013,.007,1.17)
   for i in range(10):
-   zz=z+.519-.115*i;k=(i+2*j+int(redCabinet)*3)%8
-   # Aluminium rims, recessed neck and wraparound printed labels.
-   X=-2.193;Y=y+.111;bottle=(k in [0,1,3,4,6])
-   h=.134 if bottle else .119
-   def tube(m,a,b,r):pipe(m,[(X,Y+a,zz),(X,Y+b,zz)],r,20)
-   tube(edge,.002,.012,.04)
-   tube(mats[k%5],.011,h+.018,.037)
-   tube(edge,h+.012,h+.019,.038)
+   zz=z+.519-.115*i
+   # Different assortments per cabinet, with a heated coffee shelf.
+   k=(([1,0,0,7,8,14,14,1,15,2],[4,4,5,3,9,10,6,11,13,2],[15,12,2,4,13,11,9,6,5,8]) if redCabinet else
+      ([3,6,4,4,12,9,10,0,8,1],[5,5,11,3,4,2,12,15,9,13],[4,4,9,9,2,12,15,3,10,6]))[j][i]
+   X=-2.195;Y=y+.105
+   bottle=k in [2,4,5,6,9,10,11,12,13,15]
+   h=.131 if bottle else (.094 if k in [0,7,14] else .127)
+   r=.033 if bottle else .036
+   # Joined rings, including the rolled base, shoulder and recessed lid.
+   def turn(m,profile):
+    steps=16
+    vs=[(X+radius*cos(a*pi/8),Y+height,zz+radius*sin(a*pi/8)) for height,radius in profile for a in range(16)]
+    fs=[]
+    for q in range(len(profile)-1):
+     for a in range(steps):
+      u=q*steps+a;v=q*steps+(a+1)%steps
+      fs.append((u,u+steps,v+steps,v))
+    geom(m,vs,fs,smooth=True)
+   turn(edge,[(0,.027),(.004,r),(.009,r),(.011,r-.001)])
+   turn(mats[k%5],[(.009,r-.001),(h+.009,r-.001)])
    if bottle:
-    tube(diffuser,h+.019,h+.044,.026)
-    tube([blue,green,hot,edge][k%4],h+.044,h+.063,.022)
-   for l in range(16):
+    turn(window if k in [2,12,15] else edge,[(h+.008,r),(h+.019,r),(h+.029,r-.004),(h+.046,.016),(h+.054,.016)])
+    turn([blue,red,steel,cream][k%4],[(h+.052,.018),(h+.069,.018),(h+.07,0)])
+   else:
+    turn(edge,[(h+.008,r),(h+.016,.031),(h+.019,.032),(h+.022,.032),(h+.022,.029),(h+.019,.028),(h+.019,0)])
+   for l in range(12):
     vs=[];UV=[]
     for a,b in [(l,0),(l+1,0),(l+1,1),(l,1)]:
-     u=a/16;ang=(u-.5)*pi*1.31
-     vs.append((X+.041*cos(ang),Y+.01+b*h,zz-.041*sin(ang)))
-     UV.append(((k*256+3+250*u)/2048,1-(317-314*b)/2048))
-    geom(labels,vs,[(0,1,2,3)],[UV])
-   decal(labels,-2.112,y+.073,zz,.076,.041,(1536+128*(k%4),320,128,96),1)
-   box(dark,-2.11,y+.026,zz,.025,.031,.088,.009)
-   box(aqua if k!=2 else verm,-2.095,y+.026,zz,.009,.011,.057,.004)
+     u=a/12;ang=(.5-u)*pi*1.32
+     vs.append((X+(r+.0004)*cos(ang),Y+.009+b*h,zz+(r+.0004)*sin(ang)))
+     UV.append(((k%8*256+3+250*u)/2048,1-(k//8*384+381-378*b)/2048))
+    geom(sleeve,vs,[(0,1,2,3)],[UV])
+   heated=not j and (redCabinet or i>=7)
+   decal(sleeve,-2.112,y+.073,zz,.083,.042,((k%4+4*heated)*256,768,256,128),1)
+   box(black,-2.11,y+.026,zz,.025,.031,.09)
+   box(steel,-2.097,y+.026,zz,.009,.023,.076)
+   box(verm if heated else aqua,-2.091,y+.026,zz,.007,.011,.057)
+   if (i,j)==(7,1):decal(sleeve,-2.087,y+.027,zz,.056,.022,(1024,896,256,128),1)
+ # Recessed channels and the dark seals of the backlit display case.
+ for side in (-1,1):
+  box(black,-2.125,1.445,z+side*.585,.012,1.056,.015)
+  box(edge,-2.118,1.445,z+side*.573,.009,1.05,.007)
+ # Separate panes leave selection buttons reachable.
+ for j in range(3):
+  y=.906+j*.352
+  geom(shield,[(-2.139,y+h,z+t) for h,t in [(.109,.57),(.109,-.57),(.344,-.57),(.344,.57)]],[(0,1,2,3)])
+  for h in [.109,.341]:box(steel,-2.139,y+h,z,.008,.006,1.144)
+ # Payment surround, card reader, lever and denomination plates.
+ box(steel,-2.11,.686,z-.354,.023,.396,.441,.009)
+ box(black,-2.098,.682,z-.354,.012,.36,.408,.005)
+ box(blue,-2.095,.722,z-.038,.044,.175,.124,.008)
+ decal(sleeve,-2.071,.699,z-.038,.115,.053,(1280,896,256,128),1)
+ for j in range(3):
+  pipe(aqua,[(-2.070,.746+.013*j,z-.078),(-2.070,.746+.013*j,z-.007)],.0019,6)
+ decal(equipment,-2.112,.547,z+.346,.189,.12,(1024,1024,512,320),1)
+ decal(equipment,-2.112,.547,z+.13,.189,.12,(1536,1024,512,320),1)
+ decal(equipment,-2.112,.594,z-.038,.099,.063,(512,896,256,128),1)
+ pipe(steel,[(-2.119,.525,z-.044),(-2.063,.525,z-.044)],.026,12)
+ box(bronze,-2.06,.524,z-.016,.018,.022,.084,.005)
+ for j in range(2):
+  box(dark,-2.115,.155,z+(.49 if j else -.49),.008,.074,.048)
+ decal(sleeve,-2.021,.357,z+.143,.187,.045,(1536,896,256,128),1)
  # Coin changer, bill slot, reader, LED, dispensing flap, return cup and condenser.
- decal(paper,-2.112,.708,z+.208,.677,.19,(768 if redCabinet else 0,320,768,192),1)
+ decal(equipment,-2.112,.74,z+.304,.537,.192,(0 if redCabinet else 1024,1344,1024,320),1)
+ decal(sleeve,-2.042,.76,z-.331,.174,.078,(0,896,256,128),1)
+ decal(equipment,-2.062,.692,z-.438,.133,.028,(768,896,256,128),1)
+ decal(equipment,-2.062,.658,z-.284,.128,.032,(256,896,256,128),1)
  box(dark,-2.097,.675,z-.371,.06,.341,.375,.014)
  box(black,-2.064,.756,z-.341,.023,.125,.258,.004)
  box(green,-2.049,.76,z-.331,.011,.025,.132)
@@ -89,6 +138,23 @@ def vend(z,redCabinet):
  for i in range(5):box(steel,-2.13,.29+i*.359,z+.651,.023,.061,.019,.004)
  decal(paper,-2.516,1.326,z+.651,.62,.157,(768 if redCabinet else 0,320,768,192))
  for h in [.253,.275,.297,.319,.341,.363]:box(dark,-2.626,h,z+.652,.412,.009,.006)
+ # Side inspection label and lower cooling grille.
+ decal(equipment,-2.653,.566,z+.651,.26,.162,(1536,1024,512,320))
+ for x in [-2.91,-2.344]:
+  for y in [.166,.847,1.882]:pipe(steel,[(x,y,z+.647),(x,y,z+.656)],.009,8)
+ # Recessed coin return, circular bezel, keyed service latch and rubber lip.
+ for h in [.566,.8]:
+  pipe(steel,[(-2.102,h,z-.129),(-2.083,h,z-.129)],.016,20)
+  box(black,-2.082,h,z-.129,.002,.016,.003)
+ for j in range(2):
+  pipe(edge,[(-2.027,.635+(.052+.006*j)*cos(a*pi/18),z-.439+(.052+.006*j)*sin(a*pi/18)) for a in range(36)],.002,6,True)
+ box(edge,-2.034,.293,z-.415,.035,.009,.17,.003)
+ for j in range(3):
+  zz=z-.14+.284*j
+  pipe(steel,[(-2.024,.435,zz-.044),(-2.024,.435,zz+.044)],.009,12)
+  for dz in [-.048,.048]:
+   pipe(black,[(-2.024,.435,zz+dz-.003),(-2.024,.435,zz+dz+.003)],.01)
+ box(black,-2.032,.282,z+.143,.023,.011,.768,.003)
 vend(4.48,True);vend(5.84,False)
 # One split-system condenser, repeated as linked mesh data with an independent pivot.
 assembly('Condenser_01')
@@ -110,12 +176,25 @@ for i in range(96):
  geom(dark,[circle(i,.258,.589),circle(i+1,.258,.589),circle(i+1,.258,.51),circle(i,.258,.51)],[(0,1,2,3)])
 for x,w in [(-.616,.238),(.367,.608)]:
  box(cream,x,-.32,.54,w,.56,.106,.007)
-for i in range(15):ring(cream,cx,-.32,.605,.043+i*.0159,.00275,72)
+# Pressed steel inlet, motor mount and inner fins recessed behind the rotor.
+for r,z in [(.259,.589),(.264,.592),(.275,.594)]:ring(cream,cx,-.32,z,r,.003,80)
+for j in range(-19,20):
+ h=math.sqrt(.255**2-(j*.013)**2)
+ box(dark,cx+.013*j,-.32,.513,.004,2*h,.006)
+for i in range(18):ring(cream,cx,-.32,.605,.045+i*.0126,.0031,64)
 ring(steel,cx,-.32,.598,.268,.0078)
-for i in range(12):
- a=i*pi/6
+for i in range(16):
+ a=i*pi/8
  pipe(steel,[(cx,-.32,.611),(cx+.271*cos(a),-.32+.271*sin(a),.611)],.003,6)
-pipe(steel,[(cx,-.32,.581),(cx,-.32,.617)],.043,28)
+pipe(steel,[(cx,-.32,.581),(cx,-.32,.617)],.043,32)
+ring(edge,cx,-.32,.617,.037,.002,36)
+pipe(dark,[(cx,-.32,.616),(cx,-.32,.622)],.014,6)
+for j in range(4):
+ a=pi/4+j*pi/2
+ x=cx+.267*cos(a); y=-.32+.267*sin(a)
+ pipe(cream,[(x,y,.588),(x,y,.612)],.012,12)
+ pipe(steel,[(x,y,.611),(x,y,.616)],.007,6)
+ box(black,x,y,.616,.002,.009,.001)
 for x in [-.697,.114,.635]:
  for y in [-.067,-.573]:
   pipe(steel,[(x,y,.592),(x,y,.603)],.009,8)
@@ -124,6 +203,19 @@ decal(paper,.394,-.13,.596,.308,.078,(0,1152,640,152))
 decal(paper,.302,-.484,.596,.259,.062,(640,1152,704,152))
 decal(paper,.302,-.543,.596,.259,.049,(1344,1152,704,152))
 box(dark,.548,-.318,.596,.003,.514,.005)
+# The return flange folds into the side wall instead of ending at the front.
+for signX in [-1,1]:
+ x=-.032+.71*signX
+ box(cream,x,-.319,.544,.021,.544,.116,.004)
+ for y in [-.105,-.536]:
+  pipe(steel,[(x,y,.563),(x+signX*.016,y,.563)],.008,8)
+for z in [-.521,.316]:
+ box(dark,-.753,-.314,z,.009,.499,.011)
+for j in range(5):
+ box(cream,-.753,-.32,-.496+.18*j,.012,.505,.014)
+# Lift handle on the access panel.
+box(dark,.594,-.32,.594,.058,.119,.005,.002)
+box(cream,.594,-.304,.603,.062,.083,.015,.006)
 for i in range(6):
  box(black,.336,-.229-i*.035,.595,.269,.012,.004)
  box(cream,.336,-.219-i*.035,.601,.285,.012,.017,.004)
@@ -138,17 +230,65 @@ for s in [-1,1]:
  pipe(steel,[(-.175,-.685,s*.445),(.842,-1.044,s*.445)],.024)
  box(black,-.517,-.637,s*.445,.271,.018,.089)
  pipe(bronze,[(.64,-.158,s*.258),(.74,-.158,s*.258),(.815,-.225,s*.258),(.946,-.225,s*.258)],.021)
+# Locknuts, folded rails, vibration isolators and insulated service valves.
+for s in [-1,1]:
+ for x in [-.59,.47]:
+  box(black,x,-.637,s*.445,.118,.023,.079,.004)
+  pipe(steel,[(x,-.709,s*.445),(x,-.616,s*.445)],.009)
+  for yy in [-.702,-.632]:
+   pipe(dark,[(x,yy-.007,s*.445),(x,yy+.007,s*.445)],.018,6)
+ for a,b,r,m in [(.672,.69,.048,black),(.69,.735,.039,bronze),(.735,.756,.033,steel)]:
+  pipe(m,[(a,-.158,s*.258),(b,-.158,s*.258)],r,6 if m==bronze else 16)
+ pipe(cream,[(.81,-.225,s*.258),(.95,-.225,s*.258)],.031,14)
+ for i in range(6):
+  x=.818+i*.022
+  pipe(dark,[(x,-.225,s*.258),(x+.003,-.225,s*.258)],.032,10)
+# Lipped inspection cover, serial plate and fasteners seated in recesses.
+decal(equipment,.593,-.196,.598,.09,.067,(512,1024,512,320))
+decal(equipment,.335,-.414,.598,.157,.072,(0,1024,512,320))
+for x in [-.704,.087,.557,.647]:
+ for y in [-.076,-.56]:
+  ring(dark,x,y,.596,.009,.0019,12)
+  pipe(steel,[(x,y,.591),(x,y,.6)],.006,8)
+  for a,b in [(.004,0),(0,.004)]:pipe(black,[(x-a,y-b,.601),(x+a,y+b,.601)],.0009,4)
+# Paired insulated lines and the smaller ribbed drain rise inside the wall gap.
+for i in range(2):
+ y=-.46+.093*i;z=.405-.072*i
+ route=[(.666,y,z),(.732,y,z),(.77,y+.015,z-.032),(.792,y+.051,z-.106),(.793,y+.076,z-.20),(.813,y+.085,z-.238),(.91,y+.085,z-.238)]
+ pipe(cream,route,.028,12)
+ for k in range(6):
+  t=k/6
+  pipe(edge,[(.793,y+.051+.025*t,z-.106-.094*t),(.793,y+.052+.025*t,z-.11-.094*t)],.0286,9)
+ pipe(bronze,[(.663,y,z),(.72,y,z)],.04,6)
+pipe(dark,[(.676,-.517,.32),(.774,-.517,.32),(.807,-.545,.24),(.83,-.555,-.295),(.918,-.555,-.295)],.015)
+for z in [-.2,.12]:
+ box(steel,.814,-.551,z,.063,.054,.016)
+# Folded rim with a dark seal and slots for rainwater.
+for i in range(8):
+ box(dark,-.655+i*.082,-.604,.613,.048,.006,.003)
+for x in [-.677,.611]:
+ for z in [-.52,.513]:
+  pipe(steel,[(x,-.003,z),(x,.002,z)],.011,8)
+  box(black,x,.0025,z,.012,.001,.002)
 for i in range(7):box(cream,-.46+.14*i,.001,-.061,.026,.006,.852,.002)
 emit()
 assembly('Rotor_01')
-for k in range(5):
- def blade(u,t):
-  r=.034+.21*t
-  phi=k*2*pi/5+.71*t*t+(.23+.52*t)*u
-  return r*cos(phi),r*sin(phi),.011*(1-2*u)*t
- for a in range(8):
-  for b in range(4):
-   geom(steel,[blade((b+j)/4,(a+i)/8) for i,j in [(0,0),(1,0),(1,1),(0,1)]],[(0,1,2,3)],smooth=True)
+# Three swept blades behind the rolled inlet. Their swept volume is
+# invariant under rotation about local Z, including all six linked copies.
+for k in range(3):
+ vs=[];fs=[]
+ for i in range(21):
+  for j in range(9):
+   u=j/8;t=i/20
+   r=.032+(.211-.015*(2*u-1)**4)*t
+   theta=k*2*pi/3+.7*t*t+(.48+.54*t)*u
+   dz=.018*(1-2*u)*(.3+.7*t)+.004*sin(u*pi)
+   assert r<.258 and .517<.56+dz<.58
+   vs.append((r*cos(theta),r*sin(theta),dz))
+   n=i*9+j
+   if i*j:fs.append((n-10,n-1,n,n-9))
+ geom(dark,vs,fs,smooth=True)
+pipe(dark,[(0,0,-.018),(0,0,.018)],.044,28)
 emit()
 units=[(2.13,.62*(i+1),.25-i*1.52) for i in range(4)]+[(2.12,3.12,-6.1),(2.12,3.78,-7.69)]
 for k in ['Condenser','Rotor']:
