@@ -16,7 +16,7 @@ iPhone の Safari で配信先を開き、共有メニューの「ホーム画�
 
 ## Cloudflare Workers への配信
 
-ビルドコマンドは `npm run build`、静的ファイルのディレクトリは `dist` を指定する。
+ビルドコマンドは `npm run build`、デプロイコマンドは `npx wrangler deploy`。配信先の Worker 名と静的ファイルのディレクトリ `dist` は `wrangler.jsonc` で指定する。Cloudflare 側での Vite 設定の自動生成は不要。
 
 PC でファイルを直接開くための `dist/local-*.js` は、全モデルと音源を埋め込んだ大きなファイルになる。Cloudflare Workers の静的アセットは1ファイル25 MiBまでなので、同梱の `public/.assetsignore` を Vite が `dist/.assetsignore` にコピーし、Wrangler がこのファイルをアップロード対象から除外する。Web と PWA は `assets/` 内の個別ファイルを読むため、除外しても動作する。PC 用 ZIP には引き続き `local-*.js` を含む。
 

@@ -1,3 +1,4 @@
+import { defineConfig } from "vite";
 import { appendDetail, hasDetail, detailReady } from "./crowd-build.mjs";
 import { readFile } from "node:fs/promises";
 import { basename } from "node:path";
@@ -89,7 +90,7 @@ function pack(glb, detail) {
   return result.length < glb.length ? result : glb;
 }
 
-export default {
+export default defineConfig({
   plugins: [
     {
       name: "distance-indices-dev",
@@ -134,4 +135,4 @@ export default {
       },
     },
   ],
-};
+});
