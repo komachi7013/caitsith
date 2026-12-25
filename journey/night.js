@@ -114,7 +114,7 @@ export function evening(scene, solids) {
   }));
   solids.push(...walls);
   let active;
-  return (state, sim, dt) => {
+  return (state, sim) => {
     const on = state >= 0;
     if (active !== on) {
       active = on;

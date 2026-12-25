@@ -68,7 +68,7 @@ const profiles = [
     step: 1.44,
     tailRadius: 1.085,
     tailTuck: .039,
-    loafTailPitch: .055,
+    loafTailPitch: .035,
     tailRate: 2.61,
     tail: -.09, tailCurl: .48, tailLag: .78,
     breath: 3.85,

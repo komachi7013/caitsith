@@ -263,7 +263,7 @@ await page.screenshot({ path: "/tmp/roof.jpg" });
 console.log(await page.locator("footer").innerText());
 assert.match(await page.locator("footer").innerText(), /探索完了/);
 const checks = await page.evaluate(async () => {
-  const { scene, fans, V, solids } = await import("/world.js");
+  const { fans, V, solids } = await import("/world.js");
   const { setup } = await import("/physics.js");
   let clearance = Infinity;
   const original = fans.find(fan=>fan.name==="Impeller00").parent;

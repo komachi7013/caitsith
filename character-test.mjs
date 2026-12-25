@@ -36,7 +36,7 @@ try {
     Boolean(process.env.PORTRAITS || process.env.HANDS),
   );
   await page.evaluate(() => {
-    const { T, hero, others, scene, canvas, animatePeople, react } = rigs;
+    const { T, hero, others, scene, canvas, animatePeople } = rigs;
     const studio = new T.Scene(),
       camera = new T.PerspectiveCamera(34, 1.6, 0.01, 20);
     studio.background = new T.Color(0x344358);
@@ -148,7 +148,99 @@ try {
     const data = await page.evaluate((a) => frame(...a), args);
     await writeFile(out + "/" + name + ".jpg", Buffer.from(data, "base64"));
   }
-  if (process.env.HANDS) {
+  if (process.env.POSTURE_REVIEW) {
+    for (let id=0;id<(process.env.QUICK ? 1 : 4);id++) {
+      const shots = await page.evaluate(id => {
+        const { hero, T, canvas } = rigs;
+        const root = [hero,...rigs.others][id].root;
+        const scale = root.scale.y;
+        root.rotation.set(0,0,0);
+        root.position.set(0,0,0);
+        frame(id,1,.5,-1,.32);
+        studioFloor.visible = false;
+        root.parent.background.set(0xe9e6df);
+        const view = new T.OrthographicCamera(-.89,.89,.55625,-.55625,.01,10);
+        const images = {};
+        function capture(label, all = true) {
+          view.zoom = /^(jump|land)/.test(label) ? .8/scale : 1/scale;
+          view.updateProjectionMatrix();
+          for (const angle of all ? [0,40,90,180] : [90]) {
+            const a = angle*Math.PI/180;
+            view.position.set(3*Math.sin(a),.58*scale,-3*Math.cos(a));
+            view.lookAt(0,.415*scale,0);
+            canvas.render(root.parent,view);
+            images[label+'-'+angle] = canvas.domElement.toDataURL('image/jpeg',.94).split(',')[1];
+          }
+        }
+        let tick=0;
+        for(const label of ['stand','sit','loaf','rise','walk']) {
+          root.userData.curlUp = label==='loaf';
+          for(let k=0;k<180;k++){
+            pose(id,label==='walk'?1.05:0,{sit:+(label==='sit')},tick++);
+            if (label==='loaf' && k<60) {
+              const y = root.getObjectByName("Pelvis").getWorldPosition(new T.Vector3()).y;
+              if (!(y < .21*scale)) throw Error("Haunches rising during sit to loaf: "+y);
+            }
+            if(label==='walk' && k>=120 && k%8===0) capture('step'+k,k===144);
+          }
+          if(label!=='rise') capture(label);
+        }
+        for(let k=0;k<16;k++)pose(id,0,{load:k/16},tick++);
+        capture('load');
+        const ascent = [];
+        for(let k=1;k<=73;k++){
+          const feet = pose(id,2,{air:k/90,vy:4.94-12*k/90},tick++);
+          if (k>=25 && k<=36) ascent.push(feet[0][2]);
+          if (!feet.flat().every(Number.isFinite)) throw Error("Invalid jump coordinates");
+          if([9,18,27,37,48,60,72].includes(k)) capture('jump'+k);
+        }
+        // The previous phase clamp froze the hind paw ahead of the apex.
+        if (ascent[0]-ascent.at(-1)<.035*root.scale.z) throw Error("Held pose during ascent");
+        for(let k=0;k<32;k++){
+          const age = (k+1)/90;
+          pose(id,1,{
+            impact: Math.sin(Math.PI*Math.min(1,age/.205))**1.5,
+            followThrough: Math.max(0,1-age/.095)**2,
+          },tick++);
+          if([3,12,31].includes(k))capture('land'+k);
+        }
+        return images;
+      },id);
+      for(const [name,data] of Object.entries(shots)){
+        assert.ok(data.length>3000);
+        await writeFile(out+'/'+(id?id+'-':'')+name+'.jpg',Buffer.from(data,'base64'));
+      }
+      console.log("Posture views",id,Object.keys(shots).length);
+    }
+    assert.deepEqual(errors,[]);
+  } else if (process.env.CAT_PORTRAITS) {
+    // Use the playable materials and the same 1600 x 940 crop as the notebook.
+    const names = ["Hero", "Sumi", "Mugi", "Hachi"];
+    for (const [id, name] of names.entries()) {
+      const png = await page.evaluate(id => {
+        const { T, hero, others, canvas } = rigs;
+        const actor = [hero, ...others][id].root;
+        const scale = [1,1.04,1.04,.66][id];
+        frame(id, 0, .5, -1, .5);
+        window.studioFloor.visible = false;
+        for (let k=0;k<110;k++) pose(id, 0, {sit:1}, k);
+        canvas.setPixelRatio(1);
+        canvas.setSize(1600, 940, false);
+        const camera = new T.OrthographicCamera(-.42,.42,.24675,-.24675,.01,8);
+        camera.zoom = 1/scale;
+        camera.updateProjectionMatrix();
+        const center = actor.getObjectByName("Skull").getWorldPosition(new T.Vector3());
+        center.y += .042*scale;
+        camera.position.set(-.68,.18,-3)
+          .applyAxisAngle(new T.Vector3(0,1,0),actor.rotation.y).add(center);
+        camera.lookAt(center);
+        canvas.render(actor.parent,camera);
+        return canvas.domElement.toDataURL("image/png").split(",")[1];
+      },id);
+      await writeFile(out+"/"+name+"Face.png",Buffer.from(png,"base64"));
+    }
+    assert.deepEqual(errors,[]);
+  } else if (process.env.HANDS) {
     const { reviewPeople } = await import("./hands-test.mjs");
     await reviewPeople(page, out);
     assert.deepEqual(errors, []);
@@ -159,7 +251,7 @@ try {
   } else if (process.env.FUR_REVIEW) {
     for (let id = 0; id < 4; id++) {
       const { shots, levels } = await page.evaluate((id) => {
-        const { hero, others, T } = rigs,
+        const { hero, others } = rigs,
           cat = [hero, ...others][id],
           r = cat.root;
         r.rotation.set(0, 0, 0);
@@ -174,6 +266,27 @@ try {
           .find((o) => o.geometry.attributes.fibre);
         const shader = { uniforms: {}, vertexShader: "", fragmentShader: "" };
         fur.material.onBeforeCompile(shader);
+        const map = shader.uniforms.coatMap?.value;
+        {
+          if (!map?.generateMipmaps || !map.image.data.some(v => v !== map.image.data[0]))
+            throw Error("Missing filtered coat grain");
+          const { fibre, position } = fur.geometry.attributes;
+          const counts = [0, 0], lengths = [0, 0];
+          for (let i = 2; i < fibre.count; i += 3) {
+            const length = Math.hypot(fibre.getX(i), fibre.getY(i), fibre.getZ(i));
+            if (!Number.isFinite(length) || length > .09*(cat.profile?.length ?? 1)) throw Error("Invalid fibre");
+            const y = position.getY(i) - fibre.getY(i);
+            const z = position.getZ(i) - fibre.getZ(i);
+            const region = y < .05 ? 0 : y > .26 && y < .35 && z < -.25 ? 1 : -1;
+            if (region >= 0) {
+              counts[region]++;
+              lengths[region] += length;
+            }
+          }
+          if (!(lengths[1]/counts[1] > 2*lengths[0]/counts[0]))
+            throw Error("Breast should have longer fur than paws");
+          levels.fibres = fibre.count / 3;
+        }
         const moisture = shader.uniforms.moisture.value;
         for (const state of [
           "dry",
@@ -224,6 +337,7 @@ try {
           Buffer.from(data, "base64"),
         );
       }
+      assert.equal(levels.fibres,Math.round([93000,33000,54000,31000][id]*(process.env.TOUCH_COATS ? .29 : 1)));
       assert.ok(levels.puddle[0] < 0.1 && levels.puddle[1] > 0.95);
       assert.ok(levels.wet[0] > 0.99 && levels.wet[1] > 0.99);
       assert.ok(levels.dried[0] < 0.06 && levels.dried[1] < 0.06);
@@ -281,6 +395,79 @@ try {
     }
     assert.deepEqual(errors,[]);
     console.log("Verified independent jaw envelopes, purring and carrying",results.length);
+    for(let id=0;id<4;id++){
+      const captures = await page.evaluate(id => {
+        const {hero, T, canvas} = rigs;
+        const cat = [hero,...rigs.others][id], root = cat.root;
+        frame(id, 0, .5, -1, .5);
+        window.studioFloor.visible = false;
+        root.parent.background.set(0xfffcf5);
+        const skull = root.getObjectByName("Skull");
+        const body = root.getObjectsByProperty("isSkinnedMesh",true).find(o=>o.name.startsWith("Body"));
+        const idx = body.skeleton.bones.findIndex(b=>b.name==="Mandible");
+        const {position, skinIndex, skinWeight} = body.geometry.attributes;
+        let chin = -1;
+        for (let i=0;i<position.count;i++) {
+          if (Math.abs(position.getX(i))>.01 || position.getZ(i)>-.492) continue;
+          for (let j=0;j<4;j++) {
+            if (skinIndex.getComponent(i,j)===idx && skinWeight.getComponent(i,j)>.85 &&
+                (chin<0 || position.getZ(i)<position.getZ(chin))) chin=i;
+          }
+        }
+        if (chin<0) throw Error("Unbound chin");
+        const height = () => skull.worldToLocal(body.localToWorld(
+          body.getVertexPosition(chin,new T.Vector3())));
+        const lids = ["UpperLidL","UpperLidR","LowerLidL","LowerLidR"].map(n=>root.getObjectByName(n));
+        const camera = new T.OrthographicCamera(-.225,.225,.141,-.141,.01,8);
+        const shots = {};
+        function snap(name, angle = -.35) {
+          const center = skull.getWorldPosition(new T.Vector3());
+          center.y += .031;
+          camera.position.set(3*Math.sin(angle),.07,-3*Math.cos(angle))
+            .applyAxisAngle(new T.Vector3(0,1,0),root.rotation.y).add(center);
+          camera.lookAt(center);
+          canvas.render(root.parent,camera);
+          shots[name]=canvas.domElement.toDataURL("image/jpeg",.97).split(",")[1];
+        }
+        for (let i=0;i<90;i++) pose(id,0,{},i);
+        const closed = height();
+        snap("relaxed");
+        const teeth = root.getObjectByName("LowerTeeth");
+        cat.speak(.61);
+        for (let i=0;i<60;i++) {
+          pose(id,0,{},90+i);
+          if (i===12) {
+            if (!teeth.visible || !teeth.parent.visible || teeth.scale.y < .95)
+              throw Error("Missing lower teeth at peak gape");
+            snap("meow-front",0);
+            snap("meow-side",-Math.PI/2);
+            snap("meow-angle",-.84);
+          }
+          if (i===36) {
+            if (teeth.scale.y>.35 && teeth.parent.visible)
+              throw Error("Teeth still exposed on closure");
+            snap("meow-closing");
+          }
+          if (i===19) {
+            const travel = height().distanceTo(closed);
+            if (!(travel>.018 && travel<.036)) throw Error("Chin displacement "+travel);
+            snap("meow");
+          }
+        }
+        if(height().distanceTo(closed)>.0001) throw Error("Jaw did not return");
+        pose(id,0,{blink:1},150);
+        const shut = lids.map(b=>b.quaternion.clone());
+        snap("blink");
+        pose(id,0,{blink:.42},151);
+        lids.forEach((b,i)=>{
+          if (b.quaternion.angleTo(shut[i])<.008) throw Error("Stationary "+b.name);
+        });
+        return shots;
+      },id);
+      for (const [name,jpg] of Object.entries(captures))
+        await writeFile(out+"/"+(id?id+"-":"")+name+".jpg",Buffer.from(jpg,"base64"));
+    }
+    assert.deepEqual(errors,[]);
   } else if (process.env.POSTURE) {
     for (let id=0;id<(process.env.QUICK ? 1 : 4);id++) {
       if(process.env.BAKE_SIT) {
@@ -311,6 +498,25 @@ try {
           .applyAxisAngle(new T.Vector3(0,1,0),actor.rotation.y).add(actor.position);
         const body=actor.getObjectsByProperty('isMesh',true).find(o=>o.name.startsWith('Body'));
         const p=body.geometry.attributes.position;
+        {
+          if (body.skeleton.bones.length!==44) throw Error("Incomplete rig "+id);
+          // Each body has no UV seams. Every edge must have two
+          // oppositely wound faces, including across the mirrored midline.
+          const index = body.geometry.index.array;
+          const edges = new Map();
+          for (let i = 0; i < index.length; i += 3) {
+            for (let j = 0; j < 3; j++) {
+              const a = index[i + j], b = index[i + (j + 1) % 3];
+              const key = Math.min(a,b) * p.count + Math.max(a,b);
+              const sign = a < b ? 1 : -1;
+              if (a === b || (edges.has(key) && edges.get(key) !== -sign))
+                throw Error("Invalid body edge " + key);
+              edges.set(key, edges.has(key) ? 0 : sign);
+            }
+          }
+          if (edges.size * 2 !== index.length || p.count - edges.size + index.length / 3 !== 2)
+            throw Error("Open or disconnected body surface");
+        }
         studioFloor.visible=false;
         const dorsal=[];
         for(let j=0;j<p.count;j++)
@@ -363,7 +569,7 @@ try {
             for(const side of ['L','R']){
               const [arm,elbow,wrist]=['Humerus','Radius','Carpus'].map(n=>at(n+side));
               if(arm.z-centerHead.z<.09 || elbow.z-wrist.z<.025)
-                throw Error("Foreleg directly beneath head: "+id);
+                throw Error("Seated arm/head and elbow/wrist offsets: "+[id,arm.z-centerHead.z,elbow.z-wrist.z]);
               if(Math.abs(arm.distanceTo(elbow)-.1232)>.002 || Math.abs(elbow.distanceTo(wrist)-.1482)>.002)
                 throw Error("Seated forelimb stretched: "+id);
             }
@@ -563,7 +769,10 @@ try {
       // The tapered tip rests lower than the shaft. POSTURE checks the
       // actual skinned surface for both penetration and floating.
       assert.ok(samples.sit[0]>.023 && samples.sit[0]<.04, "Seated tail tip");
-      for (const state of ["rest","run"]) assert.ok(samples[state][0]>.04, state);
+      // Sumi's tail shaft is 89.5% of the reference diameter. Check
+      // centreline clearance here and the actual surface in POSTURE.
+      assert.ok(samples.rest[0]>.04*(id===1 ? .895 : 1), "rest");
+      assert.ok(samples.run[0]>.04, "run");
       for(const [i,jpg] of samples.frames.entries())
         await writeFile(out+'/tail'+id+'-'+String(i).padStart(2,'0')+'.jpg',Buffer.from(jpg,'base64'));
     }
@@ -576,6 +785,19 @@ try {
         const scale = [1,1.04,1.04,.66][id];
         const eyes = actor.getObjectsByProperty("isMesh",true).filter(o=>/^Eye[LR]/.test(o.name));
         if (eyes.length !== 2) throw Error("Missing eye");
+        const lids = actor.getObjectsByProperty("isMesh", true)
+          .filter(o => /^(Upper|Lower)Fold/.test(o.name));
+        if (lids.length !== 4) throw Error("Missing eyelid");
+        for (const {geometry} of lids) {
+          const {uv, position} = geometry.attributes;
+          let rim=0, hairs=0;
+          if (uv?.count !== position.count) throw Error("Missing eyelid mask");
+          for (let j=0; j<uv.count; j++) {
+            if (uv.getY(j)>.99) rim++;
+            if (uv.getY(j)===0 && uv.getX(j)===.5) hairs++;
+          }
+          if (!rim || hairs<3) throw Error("Lost wet margin or guard hairs");
+        }
         for (const eye of eyes) {
           const uv = eye.geometry.attributes.lens;
           const range = new T.Box2(), point = new T.Vector2();
@@ -596,10 +818,12 @@ try {
         if (Math.abs(left.y-right.y) > .001 || Math.abs(left.x+right.x) > .001)
           throw Error("Uneven neutral eyes on cat "+id);
         const paws = [hero,...others][id].feet.map(b=>actor.worldToLocal(b.getWorldPosition(new T.Vector3())));
+        // The neutral forepaws move 8 mm inward per side at rest.
+        // Mugi's bind skeleton moves both pairs 19 mm outward per side.
         for (const i of [0,1]) {
           const width = paws[i+2].x-paws[i].x;
           if (Math.abs(paws[i+2].x+paws[i].x)>.001 ||
-              Math.abs(width - ([.168,.154][i]+(id === 2 ? .038 : 0)))>.001)
+              Math.abs(width - ([.168,.138][i]+(id === 2 ? .038 : 0)))>.001)
             throw Error("Unexpected stance "+id+" width "+width);
         }
         frame(id,0,.5,-1,.5);
@@ -649,7 +873,7 @@ try {
     assert.deepEqual(errors, []);
   } else if (process.env.PROFILE_VIEW) {
     for (const id of [0, 1, 2, 3]) {
-      const steps = id === 0 || process.env.PROFILE_DETAIL === "rear" ? 54 : 12;
+      const steps = process.env.PROFILE_ALL ? 120 : (id === 0 || process.env.PROFILE_DETAIL === "rear" ? 54 : 12);
       for (let step = 0; step < steps; step++) {
         const jpg = await page.evaluate(([i,k,speed,detail,water]) => profileFrame(i,k,speed,detail,water),
           [id,step,Number(process.env.PROFILE_SPEED),process.env.PROFILE_DETAIL,process.env.PROFILE_WET ? 1 : 0]);

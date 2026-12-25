@@ -154,7 +154,7 @@ export async function market(scene, solids, wall, glow) {
     shadows.forEach((matrix, i) => groundShadows.setMatrixAt(i, matrix));
     district.add(groundShadows);
   }
-  const pools = [-1, 1].map((s) => {
+  const pools = Array.from({ length: 2 }, () => {
     const lamp = new T.PointLight(0xff9962, 9, 6.8, 1.65);
     scene.add(lamp);
     return lamp;

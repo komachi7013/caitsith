@@ -1,8 +1,8 @@
-import { mouth } from "./cat-mouth.js";
+import { mouth, muzzleLift } from "./cat-mouth.js";
 import { attention } from "./attention.js";
 import { footing } from "./footing.js";
 import { heroFace } from "./hero-face.js";
-import { flightPose, spineArc, swingHeight, swingPitch } from "./locomotion.js";
+import { flightPose, leapPose, spineArc, swingHeight, swingPitch } from "./locomotion.js";
 import { pullPoint } from "./street/pull-cord.js";
 import { stepHeight } from "./street/housing-layout.js";
 import * as T from "three";
@@ -62,10 +62,19 @@ export async function createHero(profile = {}) {
   const stanceWidth = profile.stanceWidth ?? .059;
   const { scene: model } = await new GLTFLoader().loadAsync(profile.url ?? url);
   const { place, aim, joints } = controller(model);
+  const articulated = !!joints.Mandible;
+  let pelvicYaw = 0, pelvicRoll = 0;
+  // Express each facial pivot in skull space, independent of Blender bone roll.
+  const hinges = ["Mandible","UpperLidL","LowerLidL","UpperLidR","LowerLidR"]
+    .filter(name => joints[name]).map(name => ({
+      name, offset: joints[name].rest.clone().sub(joints.Skull.rest),
+      upper: name.startsWith("Upper"), eye: name.endsWith("L") ? 0 : 1,
+    }));
+  const hingePoint = v(), hingeQ = new Q(), lateralAxis = v(1,0,0);
   const body = model
     .getObjectsByProperty("isSkinnedMesh", true)
     .find((o) => o.name.startsWith("Body"));
-  const muzzle = mouth(joints.Skull.rest, profile);
+  const muzzle = mouth(joints.Skull.rest, profile, articulated);
   const { paint, wet, seated, loaf, muscle, shoulders, thighs, drift } = groom(body, profile, muzzle.lip);
   let trailingSpeed = 0, trailingRise = 0;
   const whiskers = { value: new V() };
@@ -79,6 +88,15 @@ export async function createHero(profile = {}) {
       obj.frustumCulled = true;
     }
     obj.material.side = T.DoubleSide;
+    if (articulated && obj.material.name === "Lash") {
+      const line = obj.material = obj.material.clone();
+      line.customProgramCacheKey = () => "cat-lip-line";
+      line.onBeforeCompile = (shader) => {
+        shader.uniforms.lip = muzzle.lip;
+        shader.vertexShader = "uniform vec3 lip;\n" + shader.vertexShader.replace(
+          "#include <begin_vertex>", "#include <begin_vertex>\n" + muzzleLift);
+      };
+    }
     if (obj.material.name === "Pinna") {
       const ear = (obj.material = obj.material.clone());
       ear.customProgramCacheKey = () => "ear-tissue";
@@ -86,7 +104,10 @@ export async function createHero(profile = {}) {
         s.fragmentShader = s.fragmentShader.replace("#include <opaque_fragment>", `
           #if NUM_DIR_LIGHTS > 0
             float backlight=pow(max(0.,-dot(normalize(vViewPosition),directionalLights[0].direction)),2.);
-            outgoingLight+=directionalLights[0].color*vec3(.18,.036,.021)*backlight;
+            float thickness=smoothstep(.11,.56,diffuseColor.r);
+            float wrap=max(0.,-dot(normal,directionalLights[0].direction));
+            outgoingLight+=directionalLights[0].color*vec3(.215,.055,.032)
+              *backlight*thickness*(.28+.72*wrap);
           #endif
           #include <opaque_fragment>`);
       };
@@ -216,11 +237,12 @@ export async function createHero(profile = {}) {
       vy = m.vy ?? 0;
       // A short hop and a long drop have different timing. Use vertical
       // speed for the landing reach, and time for the initial push-off.
-      flight =
-        m.flightPhase ??
-        (vy > 0
-          ? Math.min(0.5, ago * 1.94, 0.5 - 0.064 * vy + 0.12)
-          : 0.5 + 0.5 * smoothstep(-vy, 0, 4.8));
+      // With gravity 12, elapsed time plus remaining ascent time is
+      // constant. Avoid holding a single apex pose while vy is positive.
+      flight = m.flightPhase ?? (vy <= 0
+        ? .5 + .5 * smoothstep(-vy, 0, 4.8)
+        : articulated ? .5 * ago / (ago + vy / 12)
+          : Math.min(.5, ago * 1.94, .62 - .064*vy));
       flight = clamp(flight, 0, 1);
     }
     air = airborne ? smoothstep(ago, 0, 0.105) : Math.max(0, air - dt * 8.2);
@@ -228,6 +250,7 @@ export async function createHero(profile = {}) {
     const arch = air * spineArc(flight);
     activity = damp(activity, smoothstep(speed, 0.024, 0.43), 21, dt);
     sneak = damp(sneak, +m.sneak, 10, dt);
+    const previousRest = rest;
     rest = damp(
       rest,
       Number(
@@ -242,7 +265,12 @@ export async function createHero(profile = {}) {
     dip = damp(dip, Math.max(bite, load), 36, dt);
     run = damp(run, smoothstep(speed, 2.58, 3.91), 11, dt);
     const sitGoal = Math.max(m.sit ?? 0, wash) * (1-air);
-    settle = damp(settle, sitGoal, sitGoal > settle ? 7 : 14, dt);
+    // Cross-fade directly between two folded poses. Independently easing
+    // both to standing lifts the pelvis and unwinds the tail mid-transfer.
+    if (articulated && previousRest > rest && sitGoal > 0)
+      settle = Math.max(settle, sitGoal * previousRest);
+    if (!(articulated && rest > previousRest && rest < .99 && sitGoal < settle))
+      settle = damp(settle, sitGoal, sitGoal > settle ? 7 : 14, dt);
     const sitting = settle * (1-rest);
     seated.value = smoothstep(sitting,.15,.97)*(1-wash);
     loaf.value = smoothstep(rest,.38,.99);
@@ -312,7 +340,7 @@ export async function createHero(profile = {}) {
         * (1 - walk) * (1 - rest) * (1 - air) : 0;
     const pitch =
       feetOn.slope +
-      air * ascent * 0.42 +
+      air * ascent * (articulated ? .335 : .42) +
       dip * 0.13 -
       impact * 0.119 - .076 * feetOn.front + .073 * feetOn.rear +
       walk * (0.024 * sin(beat + 0.6) + run * 0.079 * cos(beat)) +
@@ -399,6 +427,14 @@ export async function createHero(profile = {}) {
       chord(joints.Pelvis.rest, joints.Thorax.rest), chord(pelvis, chest));
     const shouldersQ = new Q().setFromUnitVectors(
       chord(joints.Lumbar.rest, joints.Neck.rest), chord(back, neck));
+    // Lead the loaded hip with the pelvis. Fade torsion towards the ribs
+    // and keep the IK targets in the ground frame.
+    if (articulated) {
+      const free = loose * (1 - rest) * (1 - air);
+      pelvicYaw = damp(pelvicYaw, .082 * free * sin(beat + .38), 19, dt);
+      pelvicRoll = damp(pelvicRoll, .053 * free * sin(beat - .86), 16, dt);
+      trunk.multiply(rotation(0,pelvicYaw,pelvicRoll));
+    }
     place("Pelvis", pelvis, trunk);
     place("Lumbar", back, trunk.clone().slerp(shouldersQ,.34));
     place("Thorax", chest, shouldersQ);
@@ -427,9 +463,18 @@ export async function createHero(profile = {}) {
       0.062 * rest -
       0.032 * (tired ? 1 : 0) -
       0.046 * sneak;
-    skull.z -= 0.033 * walk + 0.012 * voice;
+    skull.z -= 0.033 * walk + (articulated ? .006 : .012) * voice;
     skull.z += .187 * sitting + .165 * rest;
     skull.y += .094 * sitting + .044 * rest;
+    if (articulated) {
+      // Let the head settle between the shoulders. A walking cat keeps
+      // its sightline more level than a cat surveying the street.
+      skull.y -= .031*stroll + .023*rest + .014*air;
+      neck.y -= .013*stroll + .011*rest;
+      skull.z += .019*rest;
+      neck.z += .011*sitting;
+      skull.y += .008*sitting;
+    }
     // Folded poses shorten the neck. Aiming along that short segment
     // alone can flip the throat into the chest when the chin drops.
     const neckQ = new Q().setFromUnitVectors(
@@ -449,7 +494,7 @@ export async function createHero(profile = {}) {
         (m.carry ? 0.07 : 0) +
         0.35 * pitch -
         0.178 * rest - .040 * sitting +
-        0.225 * voice -
+        (articulated ? .082 : .225) * voice -
         0.083 * walk,
       -0.27 * wash + look * (m.carry ? 0.32 : 1) + (m.shake ?? 0) * 0.31,
       (m.tilt ?? 0) - roll * 0.4 + 0.017 * sin(t * 1.3) * Math.min(1, walk + Math.abs(look)),
@@ -469,7 +514,18 @@ export async function createHero(profile = {}) {
     blinkRecovery = deliberate > .03 ? .68 : Math.max(0, blinkRecovery - dt);
     const opening = lerp(blink, 1, smoothstep(blinkRecovery, 0, .21)) *
       (1 - rest) * (1 - deliberate);
-    express(t, dt, m, daylight, activity, run, air, tired, water, voice, look, 1 - opening, focus);
+    const eyes = express(t, dt, m, daylight, activity, run, air, tired, water, voice, look, 1 - opening, focus);
+    for (const hinge of hinges) {
+      const open = eyes[hinge.eye].value;
+      // The fitted morphs seal the two margins. Roll the folds over the
+      // cornea during travel only, keeping both endpoints unchanged.
+      const arc = hinge.name === "Mandible"
+        ? -Math.asin(muzzle.lip.value.z / (joints.Mandible.rest.z - muzzle.lip.value.y))
+        : (hinge.upper ? -.041 : .017) * 4 * open * (1-open);
+      hingePoint.copy(hinge.offset).applyQuaternion(headQ).add(skull);
+      hingeQ.setFromAxisAngle(lateralAxis,arc).premultiply(headQ);
+      place(hinge.name,hingePoint,hingeQ);
+    }
     for (const side of ["L", "R"]) {
       const sign = side === "L" ? -1 : 1;
       const ep = joints["Ear" + side].rest
@@ -489,7 +545,8 @@ export async function createHero(profile = {}) {
           .clone()
           .multiply(
             rotation(
-              -.09*sample + .14*(m.listening ?? 0) -0.12 * air + .13 * focus.listen * (sign * focus.ear < 0 ? 1 : .45),
+              -.09*sample + .14*(m.listening ?? 0) -0.12 * air + .13 * focus.listen * (sign * focus.ear < 0 ? 1 : .45)
+                + (articulated ? .034 * voice * (1-focus.listen) : 0),
               sign * (0.26 * flick + 0.012 * sin(1.23 * t + rhythm + .15 * sign)) +
                 0.12 * look + focus.ear * (sign * focus.ear < 0 ? .52 : .13) +
                 0.13 * turn,
@@ -505,7 +562,7 @@ export async function createHero(profile = {}) {
         const trot = smoothstep(speed, 1.18, 2.25);
         const offset =
           (sign === 1 ? lerp(0.5, 0.12, run) : 0) +
-          (hind ? 0 : lerp(lerp(0.896, 0.5, trot), 0.56, run));
+          (hind ? 0 : lerp(lerp(articulated ? .806 : .896, 0.5, trot), 0.56, run));
         const u = (phase + offset) % 1,
           stance = lerp(lerp(0.595, 0.498, trot), 0.32, run);
         const swing = Math.max(0, (u - stance) / (1 - stance));
@@ -540,7 +597,11 @@ export async function createHero(profile = {}) {
           walk *
           ((0.087 - .018*ease) * (profile.step ?? 1) + 0.065 * run - 0.027 * sneak);
         paw.x += sign * lift * 0.012 * walk;
-        paw.x -= sign * 0.013 * walk * (1 - lift);
+        paw.x -= sign * (articulated ? .022 : .013) * walk * (1 - lift);
+        if (articulated && !hind) {
+          paw.x -= sign * (.009 * tuck + .008 * standing);
+          paw.z -= .005 * tuck;
+        }
         paw.z += turn * walk * lift * sign * 0.062;
         if (!hind) {
           paw.y += reach * (0.27 + 0.063 * sign * sin(16 * t));
@@ -566,7 +627,7 @@ export async function createHero(profile = {}) {
           }
         }
         const airMix = hind ? air * smoothstep(ago, 0.019, 0.118) : air;
-        flightPose(paw, hind, flight, sign, airMix);
+        if (airMix > 0) (articulated ? leapPose : flightPose)(paw, hind, flight, sign, airMix);
         if (!airborne && feetOn.landing > 0) {
           // Touch down with the forefeet under the shoulders. Keep the
           // hocks flexed until the pelvis has caught up.
@@ -583,17 +644,19 @@ export async function createHero(profile = {}) {
           end = (hind ? "Hock" : "Carpus") + side;
         const hip = point(upper);
         if (hind) {
+          hip.z -= sign * .083 * pelvicYaw;
+          hip.y += sign * .083 * pelvicRoll;
           hip.y -= .203 * sitting + .033 * rest;
           hip.z -= .061 * sitting + .060 * rest;
           hip.z += .019 * load - .012 * impact;
-          hip.x += sign * .01 * brace;
+          hip.x += sign * (.01 * brace + (articulated ? .012 * sitting : 0));
         }
         hip.z += delta * (hind ? 0.24 : 0.29);
         if (!hind) {
           hip.z -= .013 * stroll + .009 * standLift;
           hip.y -= .026 * stroll;
           hip.z += .166 * sitting + .115 * rest;
-          hip.x -= sign * (.004 * sitting + .018 * rest);
+          hip.x -= sign * ((articulated ? .017 : .004) * sitting + .018 * rest);
           hip.y += .007 * rest - .006 * sitting;
         }
         hip.y += walk * lift * (hind ? 0.009 : 0.029);
@@ -601,8 +664,9 @@ export async function createHero(profile = {}) {
         hip.z += impact * (hind ? 0.021 : -0.008);
         hip.x += sign * walk * lift * 0.01;
         hip.z += air * (hind ? 0.038 : -0.058);
+        let blade;
         if (!hind) {
-          const blade = point("Scapula" + side);
+          blade = point("Scapula" + side);
           // Scapular rotation reverses the motion of the upper arm.
           // Spread loading over the stance instead of snapping at touchdown.
           const support = walk * sin(PI * Math.min(1, u / stance));
@@ -621,9 +685,14 @@ export async function createHero(profile = {}) {
           blade.y += .008 * sitting - .039 * rest;
           blade.y += glide.y;
           blade.x += sign * (.007 * support - .009 * recover);
+          if (articulated) {
+            // The scapula glides over the curved rib cage, with the
+            // dorsal tip trailing the weight-bearing shoulder.
+            blade.x += sign * (.0052 * glide.z - .24 * Math.abs(glide.x));
+            blade.z += .36 * (glide.w - glide.x);
+          }
           hip.y -= .008 * support;
           hip.x += sign * .007 * brace;
-          aim("Scapula" + side, upper, blade, hip);
         }
         // Digitigrade IK: pivot the metatarsus above the paw before solving
         // the femur/tibia or humerus/radius pair in the sagittal plane.
@@ -633,23 +702,56 @@ export async function createHero(profile = {}) {
           0.39 * (dip + impact) + .19 * (hind ? feetOn.rear : feetOn.front) +
           (hind ? .84 * sitting + .77 * rest : -.21 * sitting - 1.39 * rest) +
           0.17 * lift * walk;
+        const flightFlex = hind
+          ? -.98 + 1.94*smoothstep(flight,.29,.81)
+          : .97 - .52*smoothstep(flight,.49,.96);
         const len = hind ? 0.13 : 0.058;
-        ankle.y += len * cos(flex);
-        ankle.z += len * sin(flex);
-        if (air > 0) ankle.z += air * (hind ? -0.026 : 0.049);
+        const hingedFlex = articulated ? flex + airMix*(flightFlex - (hind ? -.23 : .15)) : flex;
+        ankle.y += len * cos(hingedFlex);
+        ankle.z += len * sin(hingedFlex);
+        if (!articulated && air > 0) ankle.z += air * (hind ? -0.026 : 0.049);
         const axis = ankle.clone().sub(hip);
-        const normal = v(0, -axis.z, axis.y).normalize();
         // Solve with the two unequal lengths of this rig. Keep a small
         // bend as the leg reaches full extension to avoid a knee flip.
         const a = joints[upper].rest.distanceTo(joints[lowerKey].rest);
         const b = joints[lowerKey].rest.distanceTo(joints[end].rest);
+        if (articulated) {
+          // Ease into full extension without scaling either segment. The
+          // wrist aligns with the load first; only a free paw can retract.
+          const limit = a + b - .0015;
+          const easeIn = .014;
+          if (axis.length() > limit - easeIn) {
+            const weight = smoothstep(axis.length(), limit - easeIn, limit + .035);
+            const distal = ankle.clone().sub(paw);
+            const span = distal.length();
+            distal.lerp(hip.clone().sub(paw).setLength(span), weight * (hind ? .42 : .78));
+            ankle.copy(paw).add(distal.setLength(span));
+            axis.subVectors(ankle,hip);
+            const over = axis.length() - limit + easeIn;
+            if (over > 0) {
+              const excess = over + easeIn * Math.expm1(-over/easeIn);
+              const retract = Math.max(airMix, smoothstep(paw.y,.045,.125) * lift * walk);
+              const shift = axis.clone().setLength(excess);
+              const free = .56 * retract;
+              paw.addScaledVector(shift,-free);
+              ankle.addScaledVector(shift,-free);
+              // Keep scripted interactions anchored even outside the gait.
+              shift.multiplyScalar(1-free).clampLength(0,hind ? .041 : .082);
+              hip.add(shift);
+              if (blade) blade.addScaledVector(shift,.38);
+              axis.subVectors(ankle,hip);
+            }
+          }
+        }
+        if (blade) aim("Scapula" + side, upper, blade, hip);
+        const normal = v(0, -axis.z, axis.y).normalize();
         const d = clamp(axis.length(), Math.abs(a - b) + 0.002, a + b - 0.0015);
         const along = (d * d + a * a - b * b) / (2 * d);
         const bend = Math.sqrt(Math.max(0, a * a - along * along));
         // Let the stifle fold outside the ribs. Rotate the bend plane
         // around the hip-to-hock axis to preserve both segment lengths.
         if (hind && sitting > 0) normal.applyAxisAngle(axis.normalize(), sign * .17 * sitting);
-        if (!hind) normal.applyAxisAngle(axis.clone().normalize(), -sign * (.085*sitting+.29*rest));
+        if (!hind) normal.applyAxisAngle(axis.clone().normalize(), -sign * ((articulated ? -.035 : .085)*sitting+.29*rest));
         const knee = hip
           .clone()
           .lerp(ankle, along / d)
@@ -680,7 +782,7 @@ export async function createHero(profile = {}) {
           paw,
           rotation(
             swingPitch(hind, swing) * walk -
-              airMix * (hind ? 0.61 : 0.39) * sin(PI * flight) +
+              airMix * (articulated ? (hind ? 1.24 : .32) : (hind ? .61 : .39)) * sin(PI * flight) +
               0.32 * reach + (hind ? 0 : .035 * rest),
             hind ? 0 : sign * 3.08 * rest,
             0,
@@ -710,10 +812,12 @@ export async function createHero(profile = {}) {
         + tail * span + .075 * sin(wave) * span
         - greeting * (.10 + .19 * lift) + .18 * water;
       const balance = .065 + .16 * sin(beat - 1.9*u) - .24 * tip;
-      const gait = lerp(rise, lerp(balance, rise, relaxed), walk);
+      const carriageBias = articulated ? (.18*standing + .29*stroll)*span*(1-greeting) : 0;
+      const gait = lerp(rise, lerp(balance, rise, relaxed), walk) + carriageBias;
       const pitchGoal = lerp(gait + .15 * load - .21 * impact
         + .074 * tip * sin(2.16 * wave) + .065 * walk * sin(beat - 1.6*u),
-        .09 + ascent * .42 - .24 * u, air);
+        articulated ? .10 + ascent*.28 + .28*tip - .17*sin(PI*u)
+          : .09 + ascent * .42 - .24 * u, air);
       // Local X deflection can change sign near the tip. From behind,
       // this retains the returning curve even at a steep elevation.
       const sway = (.09 + .28 * span) * sin(wave)
@@ -726,7 +830,7 @@ export async function createHero(profile = {}) {
       const wrap = (.27*sitting+.38*rest)*(1-smoothstep(u,.08,.46));
       followTail(tailYaw,yawSpeed,i,lerp(yawGoal,
         (m.tailSide || 1) * (wrap+.78-.13*sitting + (2.19+.17*sitting)*smoothstep(u,0,.56-.042*sitting-(profile.tailTuck ?? 0)) + (1.47+.31*sitting)*smoothstep(u,.68-.031*sitting,1)),curled),rate,dt);
-      const curlPitch = (.79-(profile.loafTailPitch ?? .035)*rest)*(1-smoothstep(u,.04,.58))-.026*tip+.105*sitting*lift - .56*tip*sitting;
+      const curlPitch = (.79-(profile.loafTailPitch ?? (articulated ? .001 : .035))*rest)*(1-smoothstep(u,.04,.58))-.026*tip+(articulated ? .20*rest*smoothstep(u,.93,1) : 0)+.105*sitting*lift - .56*tip*sitting;
       followTail(tailPitch,pitchSpeed,i,lerp(pitchGoal,curlPitch,curled),rate,dt);
       // Obstacles demand fast clearance. Fold back over the body with
       // a curved tip rather than aligning all fourteen joints vertically.
@@ -734,9 +838,14 @@ export async function createHero(profile = {}) {
       const lateral = .27 * sin(PI * 2*u) + .11 * tip * sin(wave);
       // Limit descent at the next joint without shortening the tail.
       // The thicker coat on a larger tail needs more clearance.
-      const floor = (profile.tailRadius ?? 1) * (.036-.009*smoothstep(u,.45,1));
+      const radius = (profile.tailRadius ?? 1) * (.036-.009*smoothstep(u,.45,1));
+      // Keep the shaft clear of the hind paws; only the tapered end
+      // can settle below the shaft as the loaf wraps around the toes.
+      const shaft = .0406 * Math.min(1,profile.tailRadius ?? 1);
+      const floor = articulated ? lerp(radius,shaft-.012*smoothstep(u,.93,1),rest) : radius;
       const limit = Math.asin(clamp((p.y - floor)/.049,-1,1));
-      const supported = lerp(tailPitch[i],Math.min(tailPitch[i],limit),smoothstep(sitting,.7,.99));
+      const support = articulated ? curled : sitting;
+      const supported = lerp(tailPitch[i],Math.min(tailPitch[i],limit),smoothstep(support,.7,.99));
       const elevation = lerp(supported,clearance,guard);
       const azimuth = lerp(tailYaw[i],lateral,guard);
       const q = rotation(elevation,azimuth,0);

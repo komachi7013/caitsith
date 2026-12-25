@@ -1,9 +1,32 @@
 import { mobile } from "./touch.js";
+import { muzzleLift } from "./cat-mouth.js";
 import * as T from "three";
+import { coatGrain, coatTexture } from "./coat-texture.js";
+const toCentre = t => 2 * (Math.floor(t) + .5 - t);
 const V = T.Vector3;
+// The sternum has a short band of steep vertex normals. Filter it before
+// sampling so neither the skin nor the coat catches a line of highlights.
+function softenBreast({ attributes: { position, normal } }) {
+  const n = new V();
+  for (let i = 0; i < position.count; i++) {
+    const y = position.getY(i), z = position.getZ(i);
+    if (y < .267 || y > .316 || z > -.28) continue;
+    const weight = (1 - T.MathUtils.smoothstep(Math.abs(y-.29),.004,.022)) *
+      (1 - T.MathUtils.smoothstep(Math.abs(position.getX(i)),.023,.066)) *
+      T.MathUtils.smoothstep(-z,.28,.31);
+    n.fromBufferAttribute(normal, i);
+    const angle = .93 - 6.7*(y-.29);
+    const radius = Math.hypot(n.y,n.z);
+    n.y = T.MathUtils.lerp(n.y,-radius*Math.sin(angle),weight);
+    n.z = T.MathUtils.lerp(n.z,-radius*Math.cos(angle),weight);
+    normal.setXYZ(i,...n.normalize());
+  }
+  normal.needsUpdate = true;
+}
+
 // Sample the rest mesh once. Each fibre follows the same four-bone palette
 // as its attachment point, so the pattern deforms together with the coat.
-function fibres(body, count, length, seed) {
+function fibres(body, count, length, seed, detailed) {
   const g = body.geometry,
     a = g.attributes;
   const array = (n) => new Float32Array(count * 3 * n);
@@ -43,7 +66,13 @@ function fibres(body, count, length, seed) {
     const head = anchor.z < -0.31 && anchor.y > 0.35;
     const density =
       anchor.y < 0.04 ? 0.24 : head ? 1.95 : anchor.z > 0.36 ? 1.14 : 1;
-    area += brush.cross(cross).length() * density;
+    // Allocate extra roots to the lateral ruff, within the same LOD budget.
+    const ruff = T.MathUtils.smoothstep(Math.abs(anchor.x),.043,.085) *
+      T.MathUtils.smoothstep(-anchor.z,.22,.35) *
+      (1-T.MathUtils.smoothstep(-anchor.z,.431,.489)) *
+      T.MathUtils.smoothstep(anchor.y,.255,.373) *
+      (1-T.MathUtils.smoothstep(anchor.y,.46,.518));
+    area += brush.cross(cross).length() * (density + 1.18*ruff);
     areas[i] = area;
   }
   // Interleave area strata so every prefix covers the whole animal. Reducing
@@ -99,7 +128,7 @@ function fibres(body, count, length, seed) {
       Math.cos(119 * z - 48 * y);
     if (ear) brush.set(x * 2.3, 1, 0.08);
     else if (eye) brush.set(x * 8, (y - 0.501) * 22, 0.7);
-    else if (bib) brush.set(x * 4, -1, 0.34);
+    else if (bib && !detailed) brush.set(x * 4, -1, 0.34);
     else if (face) {
       // Whisker pads fan outwards, then turn down into the ruff.
       const pad = T.MathUtils.smoothstep(-z, 0.485, 0.555);
@@ -154,10 +183,25 @@ function fibres(body, count, length, seed) {
     // Fade the long breeches into the short coat on the shank. Stagger
     // the boundary by tuft so it never reads as a cuff across the knee.
     const longCoat = T.MathUtils.smoothstep(y + .012 * tuft, .178, .306);
-    if (!leg && !bib && longCoat < 1) {
+    if (!leg && (!bib || detailed) && longCoat < 1) {
       brush.x = T.MathUtils.lerp(x * .3, brush.x, longCoat);
       brush.y = T.MathUtils.lerp(-1, brush.y, longCoat);
       brush.z = T.MathUtils.lerp(.12, brush.z, longCoat);
+    }
+    const breast = T.MathUtils.smoothstep(-z,.17,.32) *
+      T.MathUtils.smoothstep(y,.17,.27) * (1-T.MathUtils.smoothstep(y,.37,.465));
+    if (detailed) {
+      // Fan from the nasal bridge around the eye, then turn behind the jaw.
+      const brow = T.MathUtils.smoothstep(-z,.33,.455) *
+        T.MathUtils.smoothstep(y,.403,.49) * (1-T.MathUtils.smoothstep(y,.53,.575));
+      const fan = T.MathUtils.smoothstep(ax,.014,.085);
+      const shoulder = Math.exp(-(((z+.178)/.088)**2 + ((y-.307)/.115)**2));
+      brush.lerp(v.set(x * 4,-1,.34),breast);
+      brush.set(
+        T.MathUtils.lerp(brush.x,x*(3+fan*11),brow),
+        T.MathUtils.lerp(brush.y-.52*shoulder-.25*breast,1.2-1.45*fan,brow),
+        T.MathUtils.lerp(brush.z-.38*shoulder,.25+fan,brow),
+      );
     }
     // Shared low-frequency variation makes small clumps instead of uniform fuzz.
     brush.x += tuft * (guard ? 0.21 : 0.1) + 0.17 * Math.sin(y * 183 + z * 46) + 0.21 * (rand() - 0.5);
@@ -166,7 +210,7 @@ function fibres(body, count, length, seed) {
     cross.crossVectors(brush, n).normalize();
     const width =
       (0.00042 + 0.00062 * rand()) * (face ? 0.78 : 1) * (guard ? 0.57 : down ? 1.36 : 1) * (mobile ? 1.13 : 1);
-    const baseLength =
+    let baseLength =
       (eye
         ? 0.0024
         : bib
@@ -184,20 +228,37 @@ function fibres(body, count, length, seed) {
               : tail
                 ? .032 - .010 * T.MathUtils.smoothstep(z,.43,1.015)
                 : T.MathUtils.lerp(.01, .029 + .008 * Math.sin(z * 13), longCoat));
+    if (detailed && !tail) {
+      const head = T.MathUtils.smoothstep(-z,.31,.432)*T.MathUtils.smoothstep(y,.363,.47);
+      const short = T.MathUtils.lerp(.005,.012,T.MathUtils.smoothstep(ax,.038,.1));
+      const bodyLength = T.MathUtils.lerp(.009,.024+.0035*tuft,longCoat);
+      baseLength = T.MathUtils.lerp(.0037,bodyLength,T.MathUtils.smoothstep(y,.029,.084));
+      baseLength = T.MathUtils.lerp(baseLength,.032+.004*tuft,breast);
+      baseLength = T.MathUtils.lerp(baseLength,ear ? .005 : short,head);
+      if (eye) baseLength = .0024;
+    }
     const mantle = T.MathUtils.smoothstep(y,.12,.27) *
       (1-T.MathUtils.smoothstep(y,.43,.54)) *
       (1-T.MathUtils.smoothstep(Math.abs(z),.26,.35));
     const lock = Math.sin(96*x+32*z+1.7*tuft)*Math.cos(95*y-24*z);
-    const plume = .021 + .006*lock + .004*tuft;
+    // Lay locks towards the throat in overlapping rows. The long tips
+    // diverge less than the soft undercoat at the jaw/neck transition.
+    const sideRuff = ruff*T.MathUtils.smoothstep(ax,.038,.092);
+    const part = 157*y + 49*z + 27*ax + .74*tuft;
+    const comb = Math.sin(part);
+    const plume = .019 + .0045*lock + .003*tuft + sideRuff*(.007+.003*comb);
     const legBlend = T.MathUtils.smoothstep(y,.06,.175)*T.MathUtils.smoothstep(z,.1,.2);
     const l = T.MathUtils.lerp(baseLength, plume, ruff) *
       (1+.13*mantle+.32*legBlend*(1-longCoat)) *
       (guard ? 1.28 + rand() * 0.36 : down ? 0.31 + rand() * 0.23 : 0.68 + rand() * 0.41) *
       (1 + tuft * 0.13) *
       (face ? (cheek ? length : 1) : T.MathUtils.lerp(length, Math.sqrt(length), ruff));
-    brush.x+=ruff*(.42*lock+.16*tuft);
+    brush.x+=ruff*(.22*lock+.09*tuft);
+    brush.y-=sideRuff*.38*comb;
+    brush.z+=sideRuff*.21*Math.cos(part);
+    brush.addScaledVector(n,-n.dot(brush));
     brush.normalize();
-    const lum =
+    const lum = (1 + sideRuff*(.10*comb+.073*lock)) *
       (0.67 + 0.5 * rand()) * (0.94 + 0.12 * Math.sin(z * 371 + y * 249));
     brush
       .addScaledVector(n, (down ? 0.42 : 0.15) + rand() * (guard ? 0.38 : 0.26))
@@ -212,6 +273,13 @@ function fibres(body, count, length, seed) {
       -Math.sin(wave * 202 * y + 64 * z + 1.7 * lock),
       -Math.sin(wave * 198 * z + 58 * y + 1.4 * tuft),
     );
+    if (detailed) {
+      // Offset each parting with a different warp. Points inside one
+      // parting approach the same centre instead of a periodic wave.
+      const pitch = .024;
+      v.set(toCentre(x/pitch + .21*tuft + .25*lock), toCentre(y/.026 + .26*lock + z*9),
+        toCentre(z/.022 + .23*tuft + y*13));
+    }
     v.addScaledVector(n, -n.dot(v));
     const gather = Math.min(1, l / .018) * (eye ? .07 : face ? .45 : 1);
     for (let k=0;k<3;k++) {
@@ -255,6 +323,13 @@ function fibres(body, count, length, seed) {
       if (k === 2) v.addScaledVector(brush, 0.19 / l).normalize();
       v.multiplyScalar(32767).round().toArray(norm, m * 3);
       v.copy(pigment);
+      if (detailed) {
+        const band = guard ? .91 : down ? 1.09 : 1;
+        v.multiplyScalar(band*(1+.075*lock));
+        // Preserve the black patches and Sumi's dark tips under neutral light.
+        if (k === 2) v.addScalar((guard ? .045 : .016)*(1+.45*tuft)*
+          T.MathUtils.smoothstep(pigment.x,.03,.29));
+      }
       // Pale tips of guard hairs catch the light even on a dark coat.
       if (k === 2 && guard) v.addScalar(0.012 + 0.036 * pigment.y);
       v.multiplyScalar(lum * (k === 2 ? (guard ? 1.45 : 1.21) : 0.86)).toArray(
@@ -297,6 +372,8 @@ function fibres(body, count, length, seed) {
 }
 
 export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip) {
+  const hinged = !!body.skeleton.getBoneByName("Mandible");
+  const detailed = hinged;
   const seated = {value:0}, loaf={value:0};
   const tucked=!!body.geometry.attributes._loafoffset;
   const muscle = { value: 0 };
@@ -309,11 +386,13 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
   // X rain on the mantle, Y wet paws and undercoat, Z shake impulse.
   const wet = { value: new V() },
     variant = { value: 0 };
+  if (detailed) softenBreast(body.geometry);
   const fur = fibres(
     body,
     mobile ? Math.round(count * 0.29) : count,
     length,
     seed,
+    detailed,
   );
   for (const obj of [body, fur]) {
     const mat = new T.MeshPhongMaterial({
@@ -326,9 +405,10 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
       shininess: 16,
     });
     obj.material = mat;
-    mat.customProgramCacheKey = () => (obj === fur ? "cat-fibres" : "cat-base")+(tucked?"-loaf":"");
+    mat.customProgramCacheKey = () => (obj === fur ? "cat-fibres" : "cat-base")+(tucked?"-loaf":"")+(hinged?"-jaw":"")+(detailed?"-grain":"");
     mat.onBeforeCompile = (s) => {
       s.uniforms.moisture = wet;
+      if (detailed) s.uniforms.coatMap = { value: coatTexture() };
       s.uniforms.seated = seated;
       s.uniforms.loaf = loaf;
       s.uniforms.lip = lip;
@@ -369,10 +449,15 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
     float crown=smoothstep(.25,.51,skinP.y);
     float faceMask=smoothstep(.34,.51,-skinP.z)*smoothstep(.32,.43,skinP.y);
     dampness=mix(moisture.x*(.79+.21*crown),moisture.y,boots)*(1.-.38*faceMask);
+    ${detailed ? `
+    // The exposed crown takes rain first, while the chin stays sheltered.
+    dampness *= 1.-.29*faceMask*(1.-smoothstep(.40,.51,skinP.y));
+    dampness += .32*moisture.x*faceMask*smoothstep(.48,.565,skinP.y);
+    ` : ""}
     vec3 bulge=vec3(0.);
     // A moving ridge under a wider patch of skin. The ridge tracks the
     // blade and the coat lags behind tangentially, anchored near the spine.
-    if(skinP.z<-.018 && skinP.z>-.395 && skinP.y>.246 && skinP.y<.59){
+    if(skinP.z<-.018 && skinP.z>-.395 && skinP.y>.163 && skinP.y<.59){
       vec4 blade=mix(bladeL,bladeR,step(0.,skinP.x));
       float outer=smoothstep(.012,.082,abs(skinP.x));
       vec2 center=vec2(.412+.48*blade.y,-.204+.76*blade.x);
@@ -381,7 +466,13 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
       vec3 mantle=belly(skinP.yz-vec2(.412,-.214),vec2(.8,.6),vec2(6.7,8.));
       vec3 crest=vec3(sign(skinP.x),.41,0.)*outer*(.010*blade.z);
       vec3 slip=vec3(0.,.12*blade.y,.44*(blade.w-blade.x))*outer;
-      bulge=crest*ridge.x+slip*mantle.x;
+      // The triceps widens on load behind the moving shoulder. Leave
+      // the wrist free and let the muscle flatten during recovery.
+      vec3 arm=belly(skinP.yz-vec2(.292+.3*blade.y,-.208+.45*blade.x),
+                     vec2(.96,-.28),vec2(9.,18.));
+      vec3 brace=vec3(sign(skinP.x),-.16,.35)*outer*(.006*blade.z);
+      bulge=crest*ridge.x+slip*mantle.x+brace*arm.x;
+      objectNormal.yz-=arm.yz*dot(brace,normal);
       objectNormal.yz-=ridge.yz*dot(crest,normal)+mantle.yz*dot(slip,normal);
     }
     if(skinP.z>.04 && skinP.z<.385 && skinP.y>.152 && skinP.y<.51){
@@ -420,13 +511,25 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
     // Lower jaw pivots back under the fixed whisker pads. The narrow
     // transition becomes the recessed lining, shared by coat and skin.
     jawHeight=skinP.y-lip.x;
+    ${hinged ? `
+    if(lip.z>0.){
+      // Roll the muzzle out to either side of the philtrum, tapering
+      // to zero before the nose. The same offset applies to the fur.
+      ${muzzleLift}
+      float throat=length((skinP.yz-vec2(.367,-.367))/vec2(.045,.043));
+      transformed.z-=lip.z*.086*exp(-throat*throat)*(1.-smoothstep(.01,.055,abs(skinP.x)));
+    }` : ""}
     if(lip.z>0. && skinP.z<-.394 && skinP.y<lip.x+.012){
       float seam=jawHeight-.004*(1.-smoothstep(.0,.011,abs(skinP.x)));
       float lower=1.-smoothstep(-.008,.002,seam);
       float lever=smoothstep(.394,-lip.y,-skinP.z)*(1.-smoothstep(.025,.061,abs(skinP.x)));
       float drop=lower*lever*lip.z;
+      ${hinged ? `
+      // Skinning supplies the arc. Recess only the lining between lips.
+      transformed.z+=drop*2.75*(1.-lower);
+      ` : `
       transformed.y-=drop;
-      transformed.z+=drop*(.21+2.0*(1.-lower));
+      transformed.z+=drop*(.21+2.0*(1.-lower));`}
       jawHeight-=drop;
     }
     vec2 delta=(skinP.yz-vec2(.36,-.068))*vec2(7.,5.);
@@ -445,7 +548,10 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
       // first, retaining the length of a soaked hair along the flank.
       vec3 offset=strand*softness*(.52+.48*smoothstep(.009,.04,strand))
         *(1.-.73*soak)*(1.+.18*tuft+.21*bundle.w)*sway;
-      offset+=bundle.xyz*min(.008,strand*.36)*(.13+.93*soak);
+      ${detailed ? `
+      offset+=bundle.xyz*min(.016,strand*.61)*(.09+soak*(1.-.36*guard));
+      offset.y-=strand*soak*.13*softness;
+      ` : "offset+=bundle.xyz*min(.008,strand*.36)*(.13+.93*soak);"}
       offset-=soak*(.114*fibre+.67*max(0.,dot(fibre,normal))*normal);
       offset.x+=strand*softness*moisture.z*(.32+.11*guard);
       offset.y-=strand*softness*(seated*.24*(1.-.56*soak)+soak*(.19+.055*guard));
@@ -469,6 +575,7 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
         ${obj === fur ? "transformed.y=mix(transformed.y,max(transformed.y,.001),max(seated,loaf));" : ""}
       `);
       s.fragmentShader =
+        (detailed ? "uniform sampler2D coatMap;\n" : "") +
         (obj === fur ? "varying float tip,edge; varying vec4 strandView;\n" : "") +
         "varying vec3 skinP;varying float dampness;uniform float variant;uniform vec3 lip; varying float jawHeight;\n" +
         s.fragmentShader
@@ -483,6 +590,13 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
       float span=1.-smoothstep(.019,.032,x);
       float upper=.0038*(1.-smoothstep(0.,.012,x))-.0015+.002*smoothstep(.018,.03,x);
       float lower=lip.z*sqrt(max(0.,1.-pow(x/.029,2.)))*span;
+      ${hinged ? `
+      float open=clamp(lip.z/.029,0.,1.);
+      float lateral=x/mix(.014,.022,open);
+      float arc=sqrt(max(0.,1.-lateral*lateral));
+      upper=.0035*exp(-pow(x/.007,2.))-.0036*exp(-pow(abs(x-.013)/.009,2.));
+      lower=lip.z*arc*(.75+.21*arc);
+      ` : ""}
       float inset=min(upper-jawHeight,jawHeight+lower);
       lining=smoothstep(0.,.002,inset)*smoothstep(.0006,.003,lower);
       ${obj === fur ? "diffuseColor.a*=1.-lining;" : ""}
@@ -497,14 +611,24 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
     }
     if(variant==3.)coat=vec3(.66,.63,.61)+.31*grey;
     if(variant==4.)coat=grey*vec3(1.,.97,.94);
+    ${detailed ? coatGrain : `
     float clumps=sin(skinP.x*174.+skinP.y*96.+sin(skinP.z*57.));
     float grain=sin(978.*skinP.x+453.*skinP.y+9.*clumps+84.*skinP.z);
     float scatter=sin(639.*skinP.z+327.*skinP.x+5.*sin(242.*skinP.y+clumps));
     grain+=.86*scatter+.55*sin(1062.*skinP.y+1340.*skinP.z+8.*scatter);
+    // On short facial fur the long-coat turbulence reads as swirls.
+    // Comb fine bands up the bridge and out across the cheek instead.
+    float face=smoothstep(.31,.44,-skinP.z)*smoothstep(.34,.45,skinP.y);
+    float flank=smoothstep(.023,.093,abs(skinP.x))*(1.-smoothstep(.505,.56,skinP.y));
+    float fine=sin(2031.*skinP.x+264.*skinP.y+1.6*scatter);
+    float sweep=sin(1837.*skinP.y+376.*abs(skinP.x)-302.*skinP.z+1.45*scatter);
+    grain=mix(grain,mix(fine,sweep,flank),face);
+    scatter*=1.-.84*face;
     float detail=1.-smoothstep(.001,.005,length(fwidth(skinP)));
     float ridges=sin(172.*skinP.z+81.*skinP.y+1.6*clumps+2.1*sin(88.*skinP.x));
     float soaked=clamp(dampness*(1.+.18*ridges+.09*clumps),0.,1.);
     float strands=1.+detail*(.071*grain+.046*scatter+.11*soaked*ridges);
+    `}
     diffuseColor.rgb=coat*mix(vec3(1.),vec3(.46,.50,.55),soaked)*strands;
     ${obj === fur ? `
     float guard=max(0.,strandView.w);
@@ -555,13 +679,21 @@ export function groom(body, { count = 93000, length = 1, seed = 1232 } = {}, lip
       float through=pow(max(0.,-dot(Lcoat,Vcoat)),2.6);
       float lit=smoothstep(-.37,.59,dot(normal,Lcoat));
       vec3 sun=directionalLights[0].color;
-      outgoingLight+=sun*tint*through*(.035+.38*rim)*veil*(1.-.52*soaked);
+      ${detailed ? `
+      float facing=smoothstep(-.48,.18,dot(normal,Lcoat));
+      vec3 transmitted=mix(tint,vec3(1.,.78,.49),
+        .32*smoothstep(.02,.28,coat.r-coat.b));
+      outgoingLight+=sun*transmitted*through*facing*(.018+1.08*rim)*veil*(1.-.72*soaked);
+      ` : "outgoingLight+=sun*tint*through*(.035+.38*rim)*veil*(1.-.52*soaked);"}
       outgoingLight+=sun*hairSpec*lit*veil*(.012+.082*soaked)*(.83+.17*ridges);
     #endif
     ` : ""}
     if(lining>0.){
       float depth=clamp(-jawHeight/max(.001,lip.z),0.,1.);
       vec3 gum=mix(vec3(.008,.001,.002),vec3(.095,.016,.023),depth*depth);
+      ${hinged ? `
+      gum*=.5+.5*smoothstep(.0,.75,depth);
+      gum+=vec3(.044,.009,.01)*smoothstep(.79,.98,depth);` : ""}
       outgoingLight=mix(outgoingLight,gum*(.5+.5*lining),lining);
     }
     #include <opaque_fragment>`,

@@ -4,7 +4,7 @@ const browser = await chromium.launch({
   channel: "chrome",
   args: ["--enable-unsafe-swiftshader"],
 });
-const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
+const page = await browser.newPage({ viewport: { width: 1100, height: 700 }, isMobile: !!process.env.TOUCH_COATS, hasTouch: !!process.env.TOUCH_COATS });
 const errors = [];
 page.on("pageerror", (e) => {
   console.log(e);
@@ -33,7 +33,7 @@ await page.route("**/main.js*", async (route) => {
     response,
     body: (await response.text()).replace(
       "sim = await setup();",
-      "sim = await setup(); window.play={hero,others,streetCats,sim,t:()=>t,view:(x,y,z,w,h)=>{sim.reset();sim.p.set(x,y,z);hero.root.rotation.y=yaw=w;pitch=h}};",
+      "sim = await setup(); window.play={T,canvas,hero,others,streetCats,sim,t:()=>t,view:(x,y,z,w,h)=>{sim.reset();sim.p.set(x,y,z);hero.root.rotation.y=yaw=w;pitch=h}};",
     ),
   });
 });
@@ -56,6 +56,55 @@ async function shot(name, n) {
   await page.screenshot({ path: "/tmp/" + name + ".jpg", quality: 93 });
 }
 await tick(8);
+if (process.env.CAT_BENCH) {
+  try {
+    await view(0.75, 0.01, 3.04, -1.44, -0.015);
+    const metrics = await page.evaluate(() => {
+      const { T, canvas, hero, others } = play;
+      const cats = [hero,...others];
+      const gl = canvas.getContext(), pixel = new Uint8Array(4);
+      // Read one pixel so elapsed time includes completion, not just submission.
+      function measure(render) {
+        const times = [];
+        for (let i=-15; i<60; i++) {
+          canvas.info.reset();
+          const start = performance.now();
+          render(i);
+          gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,pixel);
+          if (i>=0) times.push(performance.now()-start);
+        }
+        times.sort((a,b)=>a-b);
+        const {calls,triangles} = canvas.info.render;
+        if (!triangles || gl.getError()!==gl.NO_ERROR) throw Error("Bad benchmark frame");
+        return {calls,triangles,median:times[30],p95:times[56]};
+      }
+      canvas.info.autoReset = false;
+      const alley = measure(()=>window.tick(2));
+      const studio = new T.Scene();
+      studio.add(new T.HemisphereLight(0xffffff,0x777777),new T.DirectionalLight());
+      const view = new T.OrthographicCamera(-1.65,1.65,1.05,-1.05,.01,12);
+      view.position.set(0,.55,-4);
+      view.lookAt(0,.4,0);
+      const models = cats.map(({root},i)=>{
+        root.visible=true;
+        root.position.set((i-1.5)*.76,0,0);
+        root.rotation.set(0,.34,0);
+        studio.add(root);
+        const body = root.getObjectsByProperty("isMesh",true).find(o=>o.name.startsWith("Body"));
+        return [body.skeleton.bones.length, body.geometry.index.count/3];
+      });
+      const group = measure(i=>{
+        for(const cat of cats) cat.animate((i+15)/60,1,false,0,false,false,false,
+          {air:0,sneak:false,tailLift:false,gaze:0},1/60);
+        canvas.render(studio,view);
+      });
+      return {size:[gl.drawingBufferWidth,gl.drawingBufferHeight],models,alley,group};
+    });
+    console.log("BENCH",JSON.stringify(metrics));
+    assert.deepEqual(errors,[]);
+  } finally { await browser.close(); }
+  process.exit(0);
+}
 if (process.env.MOVIE) {
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.addStyleTag({
@@ -93,7 +142,7 @@ if (process.env.MOVIE) {
 async function stats(name, n) {
   await shot(name, n);
   const data = await page.evaluate(() => {
-    const { hero, others, streetCats } = play;
+    const { hero, others } = play;
     const nose = (c) => {
       // Sample the tip of the nose leather, not the smaller nostril rims.
       const o = c.root.getObjectsByProperty("isSkinnedMesh", true)

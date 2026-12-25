@@ -11,6 +11,32 @@ source=list(original.children)
 def smooth(t):
  t=np.clip(t,0,1)
  return t*t*(3-2*t)
+# Fit the same orbital and cheek volume to the base and every blink.
+# Sumi has a fine jaw, Mugi full cheeks, Hachi a short juvenile muzzle.
+def fit(q,kind):
+ x,y,z=q[:,0].copy(),q[:,2].copy(),-q[:,1].copy()
+ h=smooth((-.249-z)*12)*smooth((y-.285)*15)
+ ear=smooth((y-.54)*11)
+ cheeks=np.exp(-((y-.452)/.046)**2-((z+.425)/.075)**2)
+ muzzle=smooth((-.513-z)*21)*smooth((.51-y)*20)
+ orbit=smooth((-.436-z)*23)*smooth((.066-abs(y-.507))*27)
+ eye=[.016,-.044,.12][kind]*orbit
+ face=[-.045,.082,.126][kind]
+ q[:,0]+=x*h*(face+cheeks*[-.045,-.019,.018][kind]+ear*[-.045,.036,-.04][kind])
+ if kind==1:
+  # Round the temple-to-cheek transition and taper towards the jaw.
+  lateral=smooth((abs(x)-.05)/.05)*smooth((-.267-z)/.112)
+  contour=.007*np.exp(-((y-.489)/.051)**2)-.005*np.exp(-((y-.426)/.032)**2)
+  contour+=.004*np.exp(-((y-.532)/.017)**2)
+  q[:,0]+=np.sign(x)*lateral*contour
+  # Preserve the original eye sockets, eyelids and muzzle. Only
+  # reduce the outer cheek beyond the lateral corner of each eye.
+  outer=smooth((abs(x)-.076)/.044)
+  q[:,0]-=np.sign(x)*outer*h*(.009+.004*cheeks)
+ q[:,0]+=(x-.045*np.sign(x))*eye*smooth(abs(x)*40)
+ q[:,2]+=(y-.495)*h*face+(y-.506)*eye+ear*h*[.011,-.008,.004][kind]
+ q[:,1]+=(z+.377)*h*face*.41+muzzle*[-.002,-.002,-.009][kind]
+
 def reshape(obj,kind):
  mesh=obj.data
  p=np.empty(len(mesh.vertices)*3,'f')
@@ -24,32 +50,7 @@ def reshape(obj,kind):
   root=p[0::3]*.5+p[1::3]*.5
   f=[.76,1.68,1.14][kind]
   p[2::3]+=((f-1)*(1-.77*head[2::3]))[:,None]*(p[2::3]-root)
- # Fit the same orbital and cheek volume to the base and every blink.
- # Sumi has a fine jaw, Mugi full cheeks, Hachi a short juvenile muzzle.
- def fit(q):
-  x,y,z=q[:,0].copy(),q[:,2].copy(),-q[:,1].copy()
-  h=smooth((-.249-z)*12)*smooth((y-.285)*15)
-  ear=smooth((y-.54)*11)
-  cheeks=np.exp(-((y-.452)/.046)**2-((z+.425)/.075)**2)
-  muzzle=smooth((-.513-z)*21)*smooth((.51-y)*20)
-  orbit=smooth((-.436-z)*23)*smooth((.066-abs(y-.507))*27)
-  eye=[.016,-.044,.12][kind]*orbit
-  face=[-.045,.082,.126][kind]
-  q[:,0]+=x*h*(face+cheeks*[-.045,-.019,.018][kind]+ear*[-.045,.036,-.04][kind])
-  if kind==1:
-   # Round the temple-to-cheek transition and taper towards the jaw.
-   lateral=smooth((abs(x)-.05)/.05)*smooth((-.267-z)/.112)
-   contour=.007*np.exp(-((y-.489)/.051)**2)-.005*np.exp(-((y-.426)/.032)**2)
-   contour+=.004*np.exp(-((y-.532)/.017)**2)
-   q[:,0]+=np.sign(x)*lateral*contour
-   # Preserve the original eye sockets, eyelids and muzzle. Only
-   # reduce the outer cheek beyond the lateral corner of each eye.
-   outer=smooth((abs(x)-.076)/.044)
-   q[:,0]-=np.sign(x)*outer*h*(.009+.004*cheeks)
-  q[:,0]+=(x-.045*np.sign(x))*eye*smooth(abs(x)*40)
-  q[:,2]+=(y-.495)*h*face+(y-.506)*eye+ear*h*[.011,-.008,.004][kind]
-  q[:,1]+=(z+.377)*h*face*.41+muzzle*[-.002,-.002,-.009][kind]
- fit(p)
+ fit(p,kind)
  p[:,0]*=1+body*[-.154,.229,-.086][kind]+tail*[-.105,.20,.085][kind]
  # Match the wider limb chains without stretching the toes themselves.
  if kind==1:
@@ -64,7 +65,7 @@ def reshape(obj,kind):
   for block in mesh.shape_keys.key_blocks:
    q=np.empty_like(p)
    block.data.foreach_get('co',q.ravel())
-   fit(q)
+   fit(q,kind)
    block.data.foreach_set('co',q.ravel())
  mesh.vertices.foreach_set('co',p.ravel());mesh.update()
  attr=mesh.color_attributes.get('Coat')
@@ -116,16 +117,20 @@ for i,name in enumerate(['Sumi','Mugi','Hachi']):
  col=bpy.data.collections.new(name);scene.collection.children.link(col)
  rig=original.copy();rig.data=original.data.copy();col.objects.link(rig)
  rig.animation_data_clear()
- if i==1:
-  # Translate each complete chain in the bind pose so IK, skinned paws
-  # and pads agree throughout stance and swing.
-  bpy.context.view_layer.objects.active=rig
-  rig.select_set(True)
-  bpy.ops.object.mode_set(mode='EDIT')
-  for bone in rig.data.edit_bones:
-   if bone.name.startswith(('Scapula','Humerus','Radius','Carpus','Forepaw','Femur','Tibia','Hock','Hindpaw')):
-    bone.translate(Vector((.019 if bone.name.endswith('R') else -.019,0,0)))
-  bpy.ops.object.mode_set(mode='OBJECT')
+ # Move facial pivots with the same mapping as the eyelids and jaw.
+ # Translate entire bones to preserve their roll and animation axes.
+ bpy.ops.object.select_all(action='DESELECT')
+ bpy.context.view_layer.objects.active=rig
+ rig.select_set(True)
+ bpy.ops.object.mode_set(mode='EDIT')
+ for bone in rig.data.edit_bones:
+  if bone.name.startswith(('Mandible','UpperLid','LowerLid','Ear')):
+   pivot=np.array([tuple(bone.head)],dtype='f')
+   fit(pivot,i)
+   bone.translate(Vector(pivot[0])-bone.head)
+  elif i==1 and bone.name.startswith(('Scapula','Humerus','Radius','Carpus','Forepaw','Femur','Tibia','Hock','Hindpaw')):
+   bone.translate(Vector((.019 if bone.name.endswith('R') else -.019,0,0)))
+ bpy.ops.object.mode_set(mode='OBJECT')
  copy=[]
  for old in source:
   o=old.copy();o.data=old.data.copy();col.objects.link(o);o.parent=rig

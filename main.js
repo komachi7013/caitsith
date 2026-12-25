@@ -46,7 +46,6 @@ import {
   V,
   solids,
   fans,
-  box,
   group,
 } from "./world.js";
 import { setup } from "./physics.js";
@@ -240,7 +239,7 @@ function alleyAction() {
   return "";
 }
 function alleyHint() {
-  const { x, y, z } = sim.p;
+  const { x, y } = sim.p;
   if (story.errand === 1)
     return mobile ? "「匂い」で足跡を探す" : "<kbd>F</kbd> 匂いをたどる";
   if (story.errand === 2) {
@@ -1749,6 +1748,7 @@ onkeydown = (e) => {
         say(story.stage === 7 ? homeRoute(sim.p).text : story.hint());
         break;
       }
+      // Falls through to reset in free exploration.
     case "KeyR":
       side.close();
       switchMap(story.stage >= 11);

@@ -61,6 +61,21 @@ try {
     )
   )
     throw new Error("Invalid pose");
+  // The walk-to-jump sequence must never lengthen an individual segment
+  // to reach a planted foot. Compare each side to its own standing pose.
+  for (const side of ["L","R"]) {
+    for (const chain of [["Humerus","Radius","Carpus"],["Femur","Tibia","Hock"]]) {
+      const ids = chain.map(name => samples.names.indexOf(name + side));
+      for (let i=0; i<2; i++) {
+        const lengths = samples.clips.map(({matrices}) => {
+          const a = matrices[ids[i]], b = matrices[ids[i+1]];
+          return Math.hypot(a[12]-b[12], a[13]-b[13], a[14]-b[14]);
+        });
+        const frame = lengths.findIndex(length => Math.abs(length-lengths[0]) > .001);
+        if (frame >= 0) throw Error(`${chain[i]}${side} stretched at frame ${frame+1}`);
+      }
+    }
+  }
   writeFileSync("poses.json", JSON.stringify(samples));
   console.log(samples.names.length, samples.clips.length);
 } finally {

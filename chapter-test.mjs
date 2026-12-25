@@ -1122,7 +1122,7 @@ async function snap(name) {
     const frames = await page.evaluate(() => {
       const samples = window.composition || [];
       window.composition = [];
-      return samples.map(({ q, ...sample }) => sample);
+      return samples.map(({ x, y, z, turn, visible }) => ({ x, y, z, turn, visible }));
     });
     if (["relay", "sky", "lip2", "deck", "pier", "noses", "seated"].includes(name)) {
       assert.ok(frames.length, name + " camera samples missing");

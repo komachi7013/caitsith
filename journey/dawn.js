@@ -7,7 +7,6 @@ import { Reflector } from "three/addons/objects/Reflector.js";
 import url from "./Dawn.glb?url";
 import { mobile } from "../touch.js";
 const { sin, cos } = Math;
-const smooth = T.MathUtils.smoothstep;
 const breeze = { value: 0 };
 function wind(m, canopy = false) {
   m.side = T.DoubleSide;

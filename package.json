@@ -7,13 +7,18 @@
     "build": "vite build && node standalone.mjs && node universal.mjs && node pwa.mjs",
     "preview": "vite preview",
     "standalone": "npm run build",
-    "package": "npm run build && cd dist && zip -FSqr ../Caitsith.zip ."
+    "package": "npm run build && cd dist && zip -FSqr ../Caitsith.zip .",
+    "lint": "eslint .",
+    "test": "node --test attention-test.mjs camera-test.mjs crowd-test.mjs memory-test.mjs pawprints-test.mjs planar-test.mjs resolution-test.mjs streaming-test.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.21.0",
     "three": "0.180.0"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.1",
     "meshoptimizer": "^1.1.1",
     "playwright": "1.66.1",
     "vite": "7.3.6"

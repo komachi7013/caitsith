@@ -44,3 +44,18 @@ export function flightPose(paw, back, t, sign, blend) {
   paw.y += (y - paw.y) * blend;
   paw.x -= sign * blend * 0.023 * Math.sin(t * Math.PI);
 }
+
+// The natural leap carries the tarsi behind the pelvis before drawing the
+// feet under the ribs. Keep the two ends of the stride out of phase.
+const foreReach = [-.29,-.439,-.535,-.535,-.476,-.502,-.548,-.51,-.376];
+const foreLift = [.055,.197,.267,.242,.202,.15,.094,.051,.03];
+const hindReach = [.24,.485,.638,.611,.531,.401,.295,.242,.211];
+const hindLift = [.03,.024,.055,.104,.153,.175,.161,.124,.093];
+
+export function leapPose(paw, back, t, sign, blend) {
+  const wave = Math.sin(t * Math.PI);
+  const u = t + sign * (back ? -.019 : .03) * wave;
+  paw.z += (sample(back ? hindReach : foreReach,u)-paw.z)*blend;
+  paw.y += (sample(back ? hindLift : foreLift,u)-paw.y)*blend;
+  paw.x -= sign * blend * (back ? .009 : .014) * wave;
+}

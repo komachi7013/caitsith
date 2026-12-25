@@ -12,7 +12,7 @@ import castURL from "./cast/Neighbors.glb?url";
 import { clone } from "three/addons/utils/SkeletonUtils.js";
 import { mobile } from "./touch.js";
 import { scene, pedestrian, solids } from "./world.js";
-const { sin, cos, PI, atan2, acos, hypot } = Math;
+const { sin, cos, PI, atan2, hypot } = Math;
 const { smoothstep: smooth, damp, clamp } = T.MathUtils;
 const turn = (a) => atan2(sin(a), cos(a));
 const pulse = (t, len) => smooth(t, 0, 0.31) * (1 - smooth(t, len - 0.48, len));

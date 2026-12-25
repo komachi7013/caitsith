@@ -69,6 +69,22 @@ function sculpt(rest, pose, indices, stanceWidth, loaf=false){
     const t=(-d-.30)/.15;
     shape[k+1]+=throat*(.373+.110*t-shape[k+1]);
     shape[k+2]+=throat*(-.221-.034*t+.003*bell(t-.56,.36)+2.7*x*x-shape[k+2]);
+    // Sculpt in seated coordinates. The knee projects forward beneath
+    // the ribs, the lower thigh spreads laterally into the folded hock.
+    // Use bind coordinates to exclude the tail, paws and opposite limb.
+    const lateral=smooth(Math.abs(x),.041,.116);
+    const folded=lateral*smooth(d,.025,.151)*(1-smooth(d,.285,.355))*smooth(h,.089,.203);
+    const knee=folded*bell(y-.163,.090)*bell(z-.004,.113);
+    const hip=folded*bell(y-.201,.142)*bell(z-.192,.119);
+    const base=folded*bell(y-.084,.061)*bell(z-.139,.16);
+    shape[k]+=side*(.020*knee+.012*hip+.018*base);
+    shape[k+2]+=.021*hip-.027*knee;
+    shape[k+1]-=(.012*hip+.013*base)*smooth(y,.036,.115);
+    const arm=lateral*smooth(-d,.108,.191)*smooth(h,.132,.229);
+    const elbow=arm*bell(y-.239,.083)*bell(z+.115,.081);
+    const hollow=lateral*torso*bell(y-.283,.109)*bell(z+.049,.048);
+    shape[k]+=side*(.012*elbow-.009*hollow);
+    shape[k+2]-=.009*elbow;
     strength[i]=Math.max(torso,.74*hock,throat);
   }
   // Relax sharp bends across the surface, never across opposing limbs.

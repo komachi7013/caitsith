@@ -570,7 +570,6 @@ export function hinterland() {
       stage < 20 ? -31.42 : stage === 20 ? -39 : stage === 21 ? -48 : -56;
     if (stage >= 20) lead = Math.min(lead, Math.max(limit, p.z - 2.9));
     const pos = root.position;
-    const side = pos.x < p.x ? -1 : 1;
     const departing = stage === 18 && pos.z > -23;
     const x = departing
       ? -0.7

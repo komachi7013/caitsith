@@ -11,7 +11,6 @@ const { smoothstep: smooth, damp, clamp } = T.MathUtils;
 const V = T.Vector3;
 const seat = new V(4.04, 2.51, -6.29);
 const step = new V(5.13, 2.51, -6.38);
-const sill = new V(2.19, 2.51, -5.05);
 const inside = new V(3.98, 2.51, -5.09);
 const roofY = 5.6025;
 const near = (p, q, r) => Math.hypot(p.x - q.x, p.z - q.z) < r;
@@ -573,7 +572,7 @@ export function apartmentEscape(
     };
     if (!move) return posture;
     sim.stand();
-    let done = false;
+    let done;
     if (move === "vault" || move === "crawl") {
       const hop = move === "vault",
         u = smooth(age, 0.16, hop ? 0.94 : 1.37);
@@ -655,7 +654,7 @@ export function apartmentEscape(
     if ((move === "escape" || move === "vault") && age < 0.21)
       m.load = smooth(age, 0, 0.18);
   }
-  function objective(p, t) {
+  function objective(p) {
     const goal = (x, z, text) => [{ x, z }, text];
     if (!active()) return;
     if (story.stage === 7 && p.z < -3.18 && p.y > 2.43)

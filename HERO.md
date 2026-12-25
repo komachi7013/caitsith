@@ -15,6 +15,19 @@
 
 ゲームでは hero.glb から骨格、頂点カラー、顔のパーツを読み込みます。groom.js が体表に毛を生成し、hero.js が物理演算後の速度、離地時間、上下速度、着地の衝撃に応じてボーンを制御します。Blender には移動距離を除いた骨格のサンプル、まぶたのアニメーション、静止状態の毛を保存しています。瞳孔と視線の変化、濡れた毛の質感はゲーム側で描画します。
 
+## 主人公の顎・まぶた・肩甲骨・骨盤（⑰-3）
+
+- `make_cat.py` は顔を整形した後に Skull のウェイトの一部を Mandible に渡す。ゲームでは `cat-mouth.js` の開口量と顎先までの距離から回転角を求める。新しい骨格では `groom.js` が同じ開口分を再度引き下げないようにする。
+- UpperLidL/R・LowerLidL/R は目頭と目尻を固定し、まばたきの途中で縁と短毛を一緒に回転させる。閉じた位置は従来の Shut キーで決める。
+- `hero.js` では肩甲骨の先端が荷重に遅れて動き、骨盤のひねりが腰に伝わる。脚が届きにくいときは足首の向きと肩・股関節の位置を調整し、遊脚と空中でだけ足先を引く。
+- 開発サーバーの URL を GAME_URL に設定して `VOICE=1 node character-test.mjs` で顎先の移動、閉口、まぶたの回転と比較画像を確認する。`PROFILE_VIEW=1 PROFILE_ALL=1 node character-test.mjs` は4匹の歩行を撮影する。`node poses.mjs` は180フレームで左右の上腕・前腕・大腿・下腿の長さを検査してから Blender 用のデータを保存する。
+
+## 主人公の四角面と再生成（⑰-2）
+
+`make_cat.py` の `retopologize` は、結合した原型を投影先として残し、顔と脚の曲がる範囲を一時的に拡げて左右対称のQuadriFlowを実行する。正中線を溶接し、元の縮尺に戻して体表へ投影する。Blender内のメッシュデータ `FelineCage` は細分化・細部の造形前の13,438四角面を保存したもの。シーン外の独立したデータで、編集内容は自動的に Body へ反映されない。Body は1段の細分化と再投影、顔と体の造形を経た53,752四角面。ゲームの被毛は頂点カラーを参照し、目とまぶたには専用のUVがある。
+
+主人公だけを更新する場合は下記の再生成手順で `strays/build.py` を省略し、姿勢取得・焼き込み・姿勢検証の各コマンドに `QUICK=1` を付ける。座りと香箱の差分は毎回新しい頂点順で取り直す。Chromeの `POSTURE=1` 検証では主人公のGLBの胴体についても、辺を共有する三角形の向きと数、オイラー標数を確認する。UVの継ぎ目で頂点を分割する場合はこの検査で同一位置の頂点を対応付けること。
+
 ## 主人公の顔と目（⑫-1・⑫-2）
 
 make_cat.py で頬骨、鼻筋、ひげ袋、眼窩を整形し、左右の角膜と上下のまぶたを別々に生成します。まぶたの短い毛も同じシェイプキーで動きます。開き具合の基準は Basis が100%、Relax が72%、Squint が36%、Shut が0%です。Blender で単独の形状を確認するときは、ほかのキーを0にしてください。
@@ -157,3 +170,84 @@ TOUCH_COATS=1 FUR_REVIEW=1 FRAMES=/tmp/caitsith-fur-touch node character-test.mj
 - `node attention-test.mjs` で対象選択、背後、非表示、高低差、追従解除を検査。
 - 開発サーバー起動後に `ATTENTION=1 node character-test.mjs` で4匹の視線移動と閉眼を検査。タッチ向けは `TOUCH_COATS=1` を追加。
 - `ATTENTION_CLIP=1 FRAMES=/tmp/caitsith-attention node character-test.mjs` で各120枚の連番画像を生成。左右の目標とまばたきのタイミングは比較用に指定。
+
+## 追加検証　短毛猫の顔と体の輪郭
+
+ユーザー提供の猫の写真を、目の下から鼻への傾斜、ひげ袋と頬の境目、首と肩のつながりの基準にした。耳と頬の用語は [Australian Cat Federation の資料](https://www.acf.asn.au/notices/notices/Documents/ACFFelineTerminology%20-%20July2024.pdf#page=20)、落ち着いた口元とひげの曲線は [Feline Grimace Scale の写真教材](https://www.felinegrimacescale.com/practice-your-skills) を参考にした。個体や姿勢で変わる比率を、すべての猫に共通の実測値としては扱っていない。
+
+- `make_cat.py` の `portrait` で耳、頬骨、鼻筋、あごを調整。ひげの根元とまぶたの全キーにも同じ変換を適用。肩の後ろと脇腹は体表に緩やかな曲率を加えた。姿勢変更時の脚と床の関係は従来のリグで維持する。
+- `groom.js` は顔の短毛だけ毛流れに沿って細かな明暗を入れる。`hero-face.js` は虹彩外周の色と上部の反射を調整。既存の毛色、体格差、視線と瞳孔の制御を使う。
+- 再生成後は `TURNAROUND=1` で目と足幅、`POSTURE=1` で立位・座位・香箱座りの接地と顔の比率、`VOICE=1` で開閉、`ATTENTION=1` で視線を検査する。いずれも開発サーバーの起動後に環境変数を付けて `node character-test.mjs` を実行する。
+- `CAT_PORTRAITS=1 FRAMES=/tmp/cat-portraits node character-test.mjs` は手帳用の4匹のPNGを撮影する。耳先と両目が見えることを確認してから、野良猫3匹の画像だけを `strays/` へ反映する。タイトルは `node title-shot.mjs` で撮り直す。
+
+## 実猫の写真との比較と再検査
+
+耳と目は短毛猫の斜め顔の写真、肩から腰はベンチに座るキジトラと横から歩く茶トラの写真を基準にした。毛色や体格が異なるため、各写真の輪郭を4匹にそのまま転写せず、次の点を個別に確認する。
+
+- 耳の入口に奥行きがあり、耳のふちと内側から生える短毛が耳の回転に追従すること。耳介のくぼみ、隆起、耳毛の根元のウェイトは `make_cat.py` で決める。
+- 頬から首筋にかけて、細い毛の束が後ろから下に向かって重なること。`groom.js` で体側から頬の外側に毛根を再配分し、既存の総本数と遠距離での削減率は保つ。
+- 下まぶたの縁に細い反射があり、目を閉じたときに角膜の光点が残らないこと。`LidMargin` の V は縁で0、毛側で1。短毛三角形には (0.5, 1) を割り当て、`hero-face.js` で短毛の法線を眼窩に沿わせる。glTFではVが反転する。
+- 前脚を支える側で上腕後部が張り、脚を持ち上げると緩むこと。肩甲骨の移動と同じ入力を使い、体表と毛根の両方に適用する。
+- `bake-sit.mjs` は座位で膝の前面と腰を丸め、体重を受ける腿の下部を横に広げる。尻尾と足先は対象から除く。接地は毛先を除くメッシュ上で測る。
+
+`PROFILE_ALL=1 PROFILE_VIEW=1 FRAMES=/tmp/cat-walk node character-test.mjs` で4匹それぞれ120フレームを30fps相当で出力する。同じ場所で歩行周期を観察する撮影であり、ゲーム中の移動速度の測定には使わない。顔は `TURNAROUND=1`、閉眼は `ATTENTION=1`、姿勢は `POSTURE=1`、段差と着地は `FOOTING=1`、被毛は `FUR_REVIEW=1` で確認する。
+
+## ⑰-3 追加検証　鳴き始めから閉口まで
+
+- [Green eyed cat](https://commons.wikimedia.org/wiki/File:Green_eyed_cat.webm) の冒頭と5.25〜5.67秒を主に参照。向きを補正した正面の連続画像では、目を開けたまま下顎が下がり、短く下の歯が見え、口の隙間が次第に狭まる。舌先は下唇の内側に収まる。
+- [Ljubljana の猫](https://commons.wikimedia.org/wiki/File:2022-10-18_LJUBLJANA_Doma_CARNIVORA_Felis_catus_DOMA%C4%8CA_MA%C4%8CKA_4.webm) の3.7〜4.4秒は斜め上からの小さな開口を確認。[子猫の映像](https://commons.wikimedia.org/wiki/File:Cat_meowing_into_camera.webm) は比較にとどめた。いずれも映像や音声をゲームには同梱していない。
+- 主人公は発声時間の22.5%で最大開口、95%までに閉口する。これは既存の鳴き声に合わせた演出値。口腔の暗部はシェーダー、舌と歯はThree.jsのメッシュ、顎は既存の Mandible を使う。目と耳の反応は小さくし、視線と聞き耳を優先する。
+- VOICE=1 の検証は meow-front、meow-angle、meow-side、meow-closing を出力する。ピークと閉じかけの下歯、顎先の移動量と復帰、連動するまぶた、喉鳴らしと魚の運搬時の閉口を確認する。
+
+<a id="coat174"></a>
+## ⑰-4　主人公の短毛と雨
+
+- [日なたの茶トラ](https://commons.wikimedia.org/wiki/File:Orange-tabby-cat-sun.jpg)と[上からの顔](https://commons.wikimedia.org/wiki/File:Orange_tabby_cat_looking_up_high_angle_view_02.jpg)を参考に、鼻筋から額へ向かう短毛、目の横を回って頬に広がる毛、下向きの胸毛、肩から脚へ短くなる毛を調整。胸骨付近で一列だけ急変していた法線を毛の生成前に補間する。
+- [逆光の猫](https://commons.wikimedia.org/wiki/File:Backlit_cat.jpg)と[少し濡れた茶トラ](https://commons.wikimedia.org/wiki/File:Slightly_Wet_Orange_Cat.jpg)では光源側の細い毛が目立つ。ゲームでは最初の平行光源と視線、毛の向き、毛先までの距離で透過光を近似。物理シミュレーションは行わない。
+- [濡れた猫の脇腹](https://commons.wikimedia.org/wiki/File:Wet_cat_%28576220378%29.jpg)は毛束の不均一な間隔だけを参照。頭頂と顎下の濡れ方を分け、長い毛の先ほど束に寄せて下げる。上毛は一部を残す。
+- 写真は観察用。ゲーム用の繊維・毛束・下毛・色むらは coat-texture.js で256角のRGBAデータとして生成。ミップマップを含め約341 KiB。地肌と毛が同じテクスチャを共有する。Blenderの Groom には乾いた状態の形と頂点色、ウェイトを反映。濡れと透過光はThree.js側で評価する。
+- FUR_REVIEW で4匹を各10枚撮影。TOUCH_COATS の有無で主人公26,970本と93,000本を確認。胸と足先の平均毛長、乾燥、水たまり、全身の濡れ、乾き戻り、身震い、逆光の点灯と消灯を検査。ほかの3匹への展開は⑰-6。
+
+<a id="pose175"></a>
+## ⑰-5　主人公の姿勢・歩行・跳躍
+
+資料は観察に使用。体格の異なる猫の写真と映像なので、角度・速度を一律に転写せず、体重を受ける位置と関節の動く順序を比較した。
+
+| 動作 | 実猫の資料 | ゲームで見直した点 |
+|---|---|---|
+| 立ち | [正面](https://commons.wikimedia.org/wiki/File:Tabby_cat_standing_on_tile.jpg)・[横](https://commons.wikimedia.org/wiki/File:Grey_classic_tabby.jpg) | 前足の幅と尾の中ほどの持ち上がりを抑え、周囲を見る頭の高さを維持 |
+| 歩行 | [連続写真・Plate 716の上段](https://commons.wikimedia.org/wiki/File:Animal_locomotion._Plate_716_%28Boston_Public_Library%29.jpg)・[前](https://commons.wikimedia.org/wiki/File:Ocicat_Rizzo_moving.jpg)・[後ろ](https://commons.wikimedia.org/wiki/File:Cat_walking_on_the_snow-Zanastardust.jpg) | 同じ側の後脚と前脚の着地間隔を広げ、荷重中の足を中心線に寄せる。歩き出すと頭と尾が少し下がる |
+| 座り | [斜め](https://commons.wikimedia.org/wiki/File:Cat_sitting_with_beautiful_posture.jpg)・[側面](https://commons.wikimedia.org/wiki/File:Sitting_cat.JPG)・[後ろ](https://commons.wikimedia.org/wiki/File:Cat_Sitting_01.JPG) | 肩と肘が外に張るのを抑え、頭より後ろから前脚を下ろす。腰の両側を広げる |
+| 香箱座り | [斜め前](https://commons.wikimedia.org/wiki/File:Cute_cat_in_loaf_position.jpg)・[伏せた後ろ姿](https://commons.wikimedia.org/wiki/File:Cat_lying%2C_from_behind.JPG) | 頭を肩の間へ下げ、尾を床に寄せる。座位からの移行時に腰が浮き上がらないようにした |
+| ジャンプ | [庭の跳躍](https://commons.wikimedia.org/wiki/File:Katzensprung_in_Zeitlupe.webm)・[建物間の跳躍](https://commons.wikimedia.org/wiki/File:Salto_-_Cat_Jump.webm) | 上昇中は経過時間と残りの上昇時間から動作の進み具合を求める。後脚を伸ばしてから足首を畳み、前脚を着地点へ伸ばす |
+
+ゲーム側は POSTURE_REVIEW=1 FRAMES=/tmp/caitsith-pose node character-test.mjs で正面、斜め40度、側面、背面と歩行の途中を計71枚出力。跳躍は姿勢比較のため高さの移動を除外。実際の軌道は poses.mjs で確認する。POSTURE、TAIL_REVIEW、FOOTING も実行。体積感は同じ投影での輪郭と関節長で比較しており、閉じたメッシュの体積測定ではない。跳躍の実写は主に側面で、他方向はゲーム内で左右の重なりや接地を検査した。Blender の歩行から跳躍までの既存180フレームも更新。座位と香箱の切り替えはゲーム内で確認する。
+
+<a id="cats176"></a>
+## ⑰-6　4匹の再検証と描画負荷
+
+3匹の胴体を主人公と同じ閉じた面構成に更新した。下顎と上下左右のまぶたを加え、耳を含む支点を顔の変形に追従させた。1匹あたり39本から44本、胴体は123,892から107,504三角形。野良猫3匹の配布前GLBの合計は29,326,808から25,869,756バイト。主人公のGLBには変更なし。
+
+| 猫 | 維持した特徴 | PCの毛の本数 | 着地で後脚が遅れる時間 |
+|---|---|---:|---:|
+| 主人公 | 茶トラ、白い足先 | 93,000 | 78 ms |
+| スミ | 黒い短毛、胸の白斑、細身で歩幅が広い | 33,000 | 67 ms |
+| ムギ | 三毛、厚い被毛、広い肩幅、ゆったりした足運び | 54,000 | 89 ms |
+| ハチ | 白い被毛、小柄、足を高く上げる動き | 31,000 | 56 ms |
+
+着地は FOOTING の落下試験で前脚と後脚の接地フレームの差を90 Hzで換算。平地の歩行で足先の最下点はスミで約0.2 mm、ムギで約0.4 mm床面を下回る瞬間があった。いずれも既存の許容範囲内。静止した3姿勢では4匹の左右前後の足の地肌が床上約2〜3.5 mmに収まる。香箱の尾の地肌の最低点は全員11 mm未満。尾の芯の検査はスミの細さを反映し、体表の検査は全員同一。立位の前足の幅の検査は⑰-5で片側8 mmずつ内に寄せた分を反映し、ムギの片側19 mmの差も検査する。
+
+### 計測条件
+
+Chromeで同一の開発サーバー、同じ画角と設定を使用。CAT_BENCH=1 node strays-test.mjs を変更前後とも各3回。タッチ設定では TOUCH_COATS=1 を追加。各回15フレーム準備後、60フレームを計測。1ピクセルの同期読み出しを含む経過時間で、各回の中央値と95パーセンタイルのそれぞれの中央値を掲載。画面のリフレッシュを待たない。GPU単体の時間、実効fps、iPhone実測とは異なる。
+
+| 条件 | 描画呼び出し数 | 三角形数の変化 | 中央値の変化 | 95パーセンタイルの変化 |
+|---|---:|---:|---:|---:|
+| PC 1100×700 路地 | 650 | 2,032,499 → 1,997,344 | 15.9 → 16.2 ms | 25.2 → 25.0 ms |
+| PC 4匹 | 84 | 862,610 → 828,644 | 3.9 → 3.7 ms | 4.6 → 4.5 ms |
+| タッチ 899×572 路地 | 650 | 1,810,983 → 1,775,827 | 12.5 → 12.4 ms | 20.6 → 20.8 ms |
+| タッチ 4匹 | 84 | 711,052 → 677,086 | 2.3 → 2.3 ms | 3.2 → 2.7 ms |
+
+路地は第一章ハチの箱付近でゲームの更新と描画を実行。4匹の比較は同じモデルを無地の背景に並べた歩行試験で、路地の距離別メッシュ選択を引き継ぐためスミだけ遠景用。両条件とも呼び出し数は不変。計測間のばらつきがあり、路地での処理時間短縮は確認できない。
+
+POSTURE_REVIEW=1 node character-test.mjs で4匹各71枚を出力。ジャンプ中の脚と、座りから香箱に移る腰の高さも検査する。POSTURE、TURNAROUND、VOICE、TAIL_REVIEW、FUR_REVIEW、FOOTING は各フラグを個別に指定。図鑑は CAT_PORTRAITS で再撮影する。
